@@ -18,3 +18,11 @@ target/
 .mvn/
 !.mvn/wrapper/maven-wrapper.properties
 *.class
+
+# Android / Gradle
+.gradle/
+local.properties
+*.apk
+*.aab
+captures/
+.cxx/
