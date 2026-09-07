@@ -4,17 +4,19 @@
 장비를 제어하는 스마트팜 관제 프로그램입니다. 브라우저 대시보드는 외부 프론트엔드
 라이브러리 없이 동작합니다.
 
-서버 구현 두 가지와 안드로이드 앱으로 구성됩니다.
+서버 구현 두 가지와 모바일 앱 두 가지로 구성됩니다.
 두 서버 구현은 **DB 스키마·REST API·화면이 동일**하고, 앱은 두 서버 어느 쪽에나 붙습니다.
 
 | 구현 | 위치 | 스택 |
 | --- | --- | --- |
 | Python 서버 | 저장소 루트 (`app/`, `sql/`, `web/`) | FastAPI + SQLite |
 | Java 서버 | [`java/`](java/README.md) | Spring Boot 3.5 + Spring JDBC + SQLite |
-| 안드로이드 앱 | [`android/`](android/README.md) | Kotlin + Jetpack Compose + Retrofit (위 서버에 접속하는 클라이언트) |
+| 안드로이드 앱 | [`android/`](android/README.md) | Kotlin + Jetpack Compose + Retrofit |
+| iOS 앱 | [`ios/`](ios/README.md) | Swift + SwiftUI + Swift Charts |
 
-아래 문서는 Python 버전 기준이며, Java 버전은 [java/README.md](java/README.md),
-안드로이드 앱은 [android/README.md](android/README.md) 를 참고하세요.
+두 앱 모두 위 서버의 REST API 에 접속하는 클라이언트입니다.
+아래 문서는 Python 버전 기준이며, 나머지는 [java/README.md](java/README.md),
+[android/README.md](android/README.md), [ios/README.md](ios/README.md) 를 참고하세요.
 
 ![대시보드](docs/dashboard.png)
 

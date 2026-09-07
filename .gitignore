@@ -26,3 +26,12 @@ local.properties
 *.aab
 captures/
 .cxx/
+
+# iOS / Xcode
+ios/SmartFarm.xcodeproj/
+ios/*.xcworkspace/
+ios/.build/
+ios/DerivedData/
+xcuserdata/
+*.xcuserstate
+.swiftpm/
