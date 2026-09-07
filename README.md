@@ -1,8 +1,17 @@
 # 스마트팜 관제 시스템 (SmartFarm)
 
 온실 센서를 실시간으로 모니터링하고, 조건(자동 제어)과 시간(일정 제어)에 따라
-장비를 제어하는 스마트팜 관제 프로그램입니다. **Python + SQL** 로 구현했고,
-브라우저 대시보드는 외부 프론트엔드 라이브러리 없이 동작합니다.
+장비를 제어하는 스마트팜 관제 프로그램입니다. 브라우저 대시보드는 외부 프론트엔드
+라이브러리 없이 동작합니다.
+
+구현은 두 가지가 있으며, **DB 스키마·REST API·화면은 동일**합니다.
+
+| 구현 | 위치 | 스택 |
+| --- | --- | --- |
+| Python | 저장소 루트 (`app/`, `sql/`, `web/`) | FastAPI + SQLite |
+| Java | [`java/`](java/README.md) | Spring Boot 3.5 + Spring JDBC + SQLite |
+
+아래 문서는 Python 버전 기준이며, Java 버전은 [java/README.md](java/README.md) 를 참고하세요.
 
 ![대시보드](docs/dashboard.png)
 

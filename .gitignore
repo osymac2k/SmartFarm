@@ -12,3 +12,9 @@ data/
 *.db-wal
 *.db-shm
 *.log
+
+# Java / Maven
+target/
+.mvn/
+!.mvn/wrapper/maven-wrapper.properties
+*.class

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>팜톡 관제 시스템</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🌱</text></svg>" />
+  <link rel="stylesheet" href="/css/dashboard.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <h1 class="brand">팜톡 관제 시스템</h1>
+      <label class="site-select">
+        <select id="site-select"></select>
+      </label>
+      <span class="status-pill" id="system-pill"><i class="dot"></i><span id="system-pill-text">확인중</span></span>
+    </div>
+
+    <nav class="topbar-tools" id="topbar-tools" aria-label="빠른 메뉴"></nav>
+
+    <div class="topbar-right">
+      <span class="clock" id="clock">--</span>
+      <span class="weather-chip" id="weather-chip"></span>
+      <button class="icon-button" id="alarm-button" type="button" title="알람">
+        <span data-icon="bell"></span>
+        <em class="badge" id="alarm-badge">0</em>
+      </button>
+      <span class="user-chip"><span data-icon="user"></span><span id="user-name">-</span></span>
+      <button class="icon-button" id="refresh-button" type="button" title="새로고침"><span data-icon="refresh"></span></button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- 현재 기상 정보 -->
+    <section class="card card-weather" style="grid-area: weather;">
+      <h2 class="card-title">현재 기상 정보</h2>
+      <div class="weather-now">
+        <span class="weather-icon" id="weather-icon" data-icon="sun"></span>
+        <div>
+          <p class="weather-temp" id="weather-temp">--°C</p>
+          <p class="weather-cond" id="weather-cond">-</p>
+        </div>
+      </div>
+      <div class="weather-metrics" id="weather-metrics"></div>
+      <div class="weather-forecast" id="weather-forecast"></div>
+    </section>
+
+    <!-- 공지사항 -->
+    <section class="card" style="grid-area: notice;">
+      <h2 class="card-title">공지사항</h2>
+      <ul class="notice-list" id="notice-list"></ul>
+    </section>
+
+    <!-- 알람 요약 -->
+    <section class="card" style="grid-area: alarm;">
+      <h2 class="card-title">알람 요약</h2>
+      <ul class="alarm-list" id="alarm-list"></ul>
+    </section>
+
+    <!-- 빠른 제어 -->
+    <section class="card" style="grid-area: quick;">
+      <h2 class="card-title">빠른 제어</h2>
+      <div class="quick-grid" id="quick-grid"></div>
+    </section>
+
+    <!-- 외부 센서 -->
+    <section class="card" style="grid-area: extsensor;">
+      <h2 class="card-title">외부 센서</h2>
+      <div class="sensor-grid" id="external-sensors"></div>
+    </section>
+
+    <!-- 내부 센서 -->
+    <section class="card" style="grid-area: intsensor;">
+      <h2 class="card-title">내부 센서<span class="card-sub">전체 동</span></h2>
+      <div id="internal-sensors"></div>
+    </section>
+
+    <!-- 자동 제어 목록 -->
+    <section class="card" style="grid-area: autolist;">
+      <h2 class="card-title">자동 제어 목록</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>이름</th><th>대상</th><th>제어항목</th><th>조건</th><th>동작</th><th class="col-toggle">상태</th></tr>
+          </thead>
+          <tbody id="automation-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 일정 제어 목록 -->
+    <section class="card" style="grid-area: schedlist;">
+      <h2 class="card-title">일정 제어 목록</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>이름</th><th>대상</th><th>제어항목</th><th>일정</th><th>동작</th><th class="col-toggle">상태</th></tr>
+          </thead>
+          <tbody id="schedule-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 제어 로그 -->
+    <section class="card" style="grid-area: log;">
+      <h2 class="card-title">제어 로그<span class="card-sub">오늘 최근 5건</span></h2>
+      <ul class="log-list" id="log-list"></ul>
+    </section>
+
+    <!-- 센서 데이터 차트 -->
+    <section class="card" style="grid-area: chart;">
+      <div class="chart-header">
+        <h2 class="card-title">센서 데이터 차트</h2>
+        <div class="range-buttons" id="range-buttons">
+          <button type="button" data-range="6h">최근 6시간</button>
+          <button type="button" data-range="12h">최근 12시간</button>
+          <button type="button" data-range="24h" class="active">최근 24시간</button>
+          <button type="button" data-range="7d">최근 7일</button>
+          <span class="range-icon" data-icon="calendar"></span>
+        </div>
+      </div>
+      <div class="chart-body">
+        <div class="chart-sensors" id="chart-sensors"></div>
+        <div class="chart-canvas-wrap">
+          <canvas id="sensor-chart"></canvas>
+          <p class="chart-empty" id="chart-empty" hidden>표시할 데이터가 없습니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 주요 요약 / 금일 요약 -->
+    <section class="card" style="grid-area: summary;">
+      <h2 class="card-title">주요 요약</h2>
+      <div class="summary-grid" id="summary-grid"></div>
+      <h2 class="card-title spaced">금일 요약</h2>
+      <div class="today-grid" id="today-grid"></div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span>시스템 상태: <strong id="footer-system">-</strong></span>
+    <span>마지막 갱신: <strong id="footer-updated">-</strong></span>
+    <span>서버 연결: <strong id="footer-server">-</strong></span>
+  </footer>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="/js/icons.js"></script>
+  <script src="/js/chart.js"></script>
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>

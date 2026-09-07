@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: smartfarm
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: always
+  mvc:
+    problemdetails:
+      enabled: false
+
+server:
+  port: ${SMARTFARM_PORT:8080}
+
+smartfarm:
+  db-path: ${SMARTFARM_DB_PATH:data/smartfarm.db}
+  site-id: 1
+  timezone: ${SMARTFARM_TZ:Asia/Seoul}
+  engine-enabled: ${SMARTFARM_ENGINE:true}
+  tick-seconds: ${SMARTFARM_TICK_SECONDS:10}
+  simulator-enabled: ${SMARTFARM_SIMULATOR:true}
+  reading-retention-days: ${SMARTFARM_READING_RETENTION_DAYS:30}
+  stale-after-seconds: 300
+
+logging:
+  level:
+    root: INFO
+    kr.smartfarm: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} %-5level %logger{25} | %msg%n"
