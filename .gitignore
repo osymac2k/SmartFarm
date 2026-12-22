@@ -7,7 +7,9 @@ venv/
 .mypy_cache/
 
 # 데이터베이스 / 런타임 산출물
-data/
+# (앞의 / 를 지우면 안드로이드의 data 패키지까지 제외된다)
+/data/
+/java/data/
 *.db
 *.db-wal
 *.db-shm

@@ -1,6 +1,7 @@
 package kr.smartfarm.core
 
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kr.smartfarm.core.model.AcknowledgeAllDto
 import kr.smartfarm.core.model.AlarmsDto
 import kr.smartfarm.core.model.ControlRequest
@@ -53,6 +54,8 @@ class SmartFarmRepository(private val api: SmartFarmApi) {
 
     private suspend fun <T> call(block: suspend () -> T): Result<T> = try {
         Result.success(block())
+    } catch (e: CancellationException) {
+        throw e // 화면 전환 등으로 취소된 요청은 오류로 바꾸지 않는다.
     } catch (e: HttpException) {
         Result.failure(ApiException(e.code(), e.detailMessage(), e))
     } catch (e: IOException) {

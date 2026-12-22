@@ -2,6 +2,7 @@ package kr.smartfarm.android.ui.chart
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +29,7 @@ data class ChartUiState(
 class ChartViewModel(private val locator: ServiceLocator) : ViewModel() {
 
     private val _state = MutableStateFlow(ChartUiState())
+    private var loadJob: Job? = null
     val state: StateFlow<ChartUiState> = _state.asStateFlow()
 
     /** 센서 목록은 대시보드 폴링 결과를 그대로 쓴다. */
@@ -57,7 +59,9 @@ class ChartViewModel(private val locator: ServiceLocator) : ViewModel() {
     fun load() {
         val sensorId = _state.value.selectedSensorId ?: return
         val range = _state.value.range
-        viewModelScope.launch {
+        // 이전 센서의 응답이 늦게 도착해 새 선택을 덮어쓰지 않게 한다.
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
             locator.repository.readings(sensorId, range)
                 .onSuccess { readings -> _state.update { it.copy(readings = readings, loading = false) } }
