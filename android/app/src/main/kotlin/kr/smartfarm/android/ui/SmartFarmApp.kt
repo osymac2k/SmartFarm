@@ -9,11 +9,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -75,7 +75,7 @@ import kr.smartfarm.core.model.DashboardDto
 private enum class Destination(val route: String, val label: String, val icon: ImageVector) {
     DASHBOARD("dashboard", "대시보드", Icons.Rounded.Home),
     CONTROL("control", "제어", Icons.Rounded.Tune),
-    CHART("chart", "차트", Icons.Rounded.ShowChart),
+    CHART("chart", "차트", Icons.AutoMirrored.Rounded.ShowChart),
     ALARM("alarm", "알람", Icons.Rounded.Notifications),
     SETTINGS("settings", "설정", Icons.Rounded.Settings),
 }
@@ -144,17 +144,13 @@ fun SmartFarmApp() {
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
-        val contentPadding = PaddingValues(
-            start = 12.dp,
-            end = 12.dp,
-            top = padding.calculateTopPadding() + 4.dp,
-            bottom = padding.calculateBottomPadding() + 12.dp,
-        )
+        val contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
 
         NavHost(
             navController = navController,
             startDestination = Destination.DASHBOARD.route,
-            modifier = Modifier.fillMaxSize(),
+            // 화면 전체를 상단/하단 바 안쪽에 둔다(제어 화면의 탭 줄이 가려지지 않도록).
+            modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             composable(Destination.DASHBOARD.route) {
                 val viewModel: DashboardViewModel = viewModel(factory = factory)

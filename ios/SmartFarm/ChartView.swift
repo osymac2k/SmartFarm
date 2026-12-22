@@ -118,14 +118,14 @@ struct ChartView: View {
                 Spacer()
                 statText("최고", readings.stats.maxValue, readings.sensor.unit)
                 Spacer()
-                statText("표본", Double(readings.stats.samples), "건")
+                statText("표본", readings.stats.samples, "건")
             }
         } else {
             EmptyStateView(text: "표시할 데이터가 없습니다")
         }
     }
 
-    private func statText(_ label: String, _ value: Double?, _ unit: String) -> some View {
+    private func statText(_ label: String, _ value: (some CustomStringConvertible)?, _ unit: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).font(.system(size: 10)).foregroundStyle(Color.farmTextFaint)
             Text(value.map { "\($0)\(unit)" } ?? "-")

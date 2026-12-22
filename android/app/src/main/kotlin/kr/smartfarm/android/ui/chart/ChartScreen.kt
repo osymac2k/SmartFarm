@@ -104,7 +104,7 @@ fun ChartContent(
                         StatText("평균", readings.stats.avgValue, readings.sensor.unit)
                         StatText("최저", readings.stats.minValue, readings.sensor.unit)
                         StatText("최고", readings.stats.maxValue, readings.sensor.unit)
-                        StatText("표본", readings.stats.samples.toDouble(), "건")
+                        StatText("표본", readings.stats.samples, "건")
                     }
                 }
             }
@@ -113,7 +113,7 @@ fun ChartContent(
 }
 
 @Composable
-private fun StatText(label: String, value: Double?, unit: String) {
+private fun StatText(label: String, value: Number?, unit: String) {
     Column {
         Text(label, color = TextFaint, style = MaterialTheme.typography.labelSmall)
         Text(

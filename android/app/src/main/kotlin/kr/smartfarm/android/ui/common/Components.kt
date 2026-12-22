@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -165,6 +166,6 @@ fun deviceIcon(deviceType: String): ImageVector = when (deviceType) {
 /** 기상 상태 아이콘. */
 fun weatherIcon(condition: String?): ImageVector = when (condition) {
     "비", "눈" -> Icons.Rounded.Grain
-    "흐림", "구름많음" -> Icons.Rounded.Air
+    "흐림", "구름많음" -> Icons.Rounded.Cloud
     else -> Icons.Rounded.WbSunny
 }
