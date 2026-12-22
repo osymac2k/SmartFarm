@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import SmartFarmKit
 
 /// URLProtocol 스텁으로 실제 요청 경로·본문·오류 처리를 확인한다(네트워크 없음).
@@ -80,7 +83,7 @@ final class ClientTests: XCTestCase {
     }
 
     func testNetworkFailureMessage() async {
-        StubURLProtocol.failWithNetworkError()
+        StubURLProtocol.fail(with: .cannotConnectToHost)
 
         do {
             _ = try await client.health()
@@ -89,6 +92,17 @@ final class ClientTests: XCTestCase {
             XCTAssertTrue(error.message.contains("연결할 수 없습니다"))
         } catch {
             XCTFail("APIError 가 아니다: \(error)")
+        }
+    }
+
+    func testCancelledRequestIsNotReportedAsNetworkFailure() async {
+        StubURLProtocol.fail(with: .cancelled)
+
+        do {
+            _ = try await client.health()
+            XCTFail("오류가 발생해야 한다")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "취소가 아니다: \(error)")
         }
     }
 
@@ -113,24 +127,24 @@ final class StubURLProtocol: URLProtocol {
     nonisolated(unsafe) static var lastBody: Data?
     nonisolated(unsafe) private static var responseBody = Data()
     nonisolated(unsafe) private static var statusCode = 200
-    nonisolated(unsafe) private static var shouldFail = false
+    nonisolated(unsafe) private static var failure: URLError.Code?
 
     static func reset() {
         lastRequest = nil
         lastBody = nil
         responseBody = Data()
         statusCode = 200
-        shouldFail = false
+        failure = nil
     }
 
     static func respond(json: String, status: Int = 200) {
         responseBody = Data(json.utf8)
         statusCode = status
-        shouldFail = false
+        failure = nil
     }
 
-    static func failWithNetworkError() {
-        shouldFail = true
+    static func fail(with code: URLError.Code) {
+        failure = code
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -154,8 +168,8 @@ final class StubURLProtocol: URLProtocol {
             return data
         }
 
-        if StubURLProtocol.shouldFail {
-            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+        if let code = StubURLProtocol.failure {
+            client?.urlProtocol(self, didFailWithError: URLError(code))
             return
         }
 

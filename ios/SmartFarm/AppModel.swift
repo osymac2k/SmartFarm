@@ -79,8 +79,10 @@ final class AppModel {
             lastDashboard = data
             state = .ready(data)
             staleMessage = nil
+        } catch is CancellationError {
+            // 백그라운드 전환 등으로 폴링이 중단된 경우 화면을 그대로 둔다.
         } catch {
-            let message = message(for: error)
+            let message = errorMessage(for: error)
             if let last = lastDashboard {
                 state = .ready(last)
                 staleMessage = message
@@ -170,7 +172,7 @@ final class AppModel {
                 let health = try await client.health()
                 toast = "연결 성공 · 상태 \(health.label) · 미확인 알람 \(health.unacknowledgedAlarms)건"
             } catch {
-                toast = message(for: error)
+                toast = errorMessage(for: error)
             }
             isTestingConnection = false
         }
@@ -185,13 +187,13 @@ final class AppModel {
                 toast = try await operation()
                 await refresh()
             } catch {
-                toast = message(for: error)
+                toast = errorMessage(for: error)
             }
             if let busyID { busyIDs.remove(busyID) }
         }
     }
 
-    private func message(for error: Error) -> String {
+    private func errorMessage(for error: Error) -> String {
         (error as? APIError)?.message ?? error.localizedDescription
     }
 }

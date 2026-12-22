@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// 사용자에게 그대로 보여줄 수 있는 오류.
 public struct APIError: LocalizedError, Sendable {
@@ -149,8 +152,9 @@ public struct SmartFarmClient: Sendable {
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
-        } catch let error as APIError {
-            throw error
+        } catch let error as URLError where error.code == .cancelled {
+            // 화면 전환 등으로 취소된 요청은 통신 장애가 아니다.
+            throw CancellationError()
         } catch {
             throw APIError.network(error)
         }

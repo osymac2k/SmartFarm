@@ -1,0 +1,369 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0A3C101D7018E1705B56229B /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E6B9A038F0F5F8794B7B327 /* AppSettings.swift */; };
+		2194EC49CFEA7BEF83119C8A /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FDDFFCB5BDE202D3E46672 /* AppModel.swift */; };
+		22D67D9A350F3DFDDF6B1FB3 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38EFFB98155C9E788F0E30A7 /* Theme.swift */; };
+		4C0437ADCAA6403FC4E0A6BC /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE8F2219996B73362A6B5D64 /* DashboardView.swift */; };
+		4C69421AB5930E020D7E9B6D /* SmartFarmApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED95DE7CDAA2887911246AF4 /* SmartFarmApp.swift */; };
+		5EFD4C405DE04AB08005B621 /* ControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC56F4C5232DA865D99F3283 /* ControlView.swift */; };
+		719ADE2B6EE2496FFDA877A9 /* Formats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CECE34BAE5DCB38428568F8 /* Formats.swift */; };
+		79C22DD2C6CEFAB76EA1433F /* ChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59FA5446F2554DFEDB0A3837 /* ChartView.swift */; };
+		9A92C188E079E44D149A191C /* AlarmView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE7BFAA238DEA9DF74219D62 /* AlarmView.swift */; };
+		C16F1F9A3E6E09CCD89E43FE /* SmartFarmClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0077E212F94E4427F686B6 /* SmartFarmClient.swift */; };
+		ED22A3A3BCEC9D0863A456D8 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE75EEA7E18F8DD416FFD291 /* SettingsView.swift */; };
+		F3E76C85305CAD0F8E4B952A /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 014084AD259F384F56570C02 /* Components.swift */; };
+		F7421A6B9142E3684EE1F83A /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 915299900ED9622E4C8BC4A9 /* Models.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		014084AD259F384F56570C02 /* Components.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		294A0F17B86229F345BA825C /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		38EFFB98155C9E788F0E30A7 /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		3CECE34BAE5DCB38428568F8 /* Formats.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Formats.swift; sourceTree = "<group>"; };
+		4A996879816708B501431B84 /* SmartFarm.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SmartFarm.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		59FA5446F2554DFEDB0A3837 /* ChartView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChartView.swift; sourceTree = "<group>"; };
+		5E0077E212F94E4427F686B6 /* SmartFarmClient.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SmartFarmClient.swift; sourceTree = "<group>"; };
+		915299900ED9622E4C8BC4A9 /* Models.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		9E6B9A038F0F5F8794B7B327 /* AppSettings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		C0FDDFFCB5BDE202D3E46672 /* AppModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		C455A41897F0FAD63143F8E1 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		CC56F4C5232DA865D99F3283 /* ControlView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ControlView.swift; sourceTree = "<group>"; };
+		CE7BFAA238DEA9DF74219D62 /* AlarmView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlarmView.swift; sourceTree = "<group>"; };
+		ED95DE7CDAA2887911246AF4 /* SmartFarmApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SmartFarmApp.swift; sourceTree = "<group>"; };
+		EE8F2219996B73362A6B5D64 /* DashboardView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
+		FE75EEA7E18F8DD416FFD291 /* SettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		E5FEF0F853CEEB727DF2AB74 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		58C4194AE68A32980249DFA5 /* SmartFarm */ = {
+			isa = PBXGroup;
+			children = (
+				CE7BFAA238DEA9DF74219D62 /* AlarmView.swift */,
+				C0FDDFFCB5BDE202D3E46672 /* AppModel.swift */,
+				59FA5446F2554DFEDB0A3837 /* ChartView.swift */,
+				014084AD259F384F56570C02 /* Components.swift */,
+				CC56F4C5232DA865D99F3283 /* ControlView.swift */,
+				EE8F2219996B73362A6B5D64 /* DashboardView.swift */,
+				294A0F17B86229F345BA825C /* Info.plist */,
+				FE75EEA7E18F8DD416FFD291 /* SettingsView.swift */,
+				ED95DE7CDAA2887911246AF4 /* SmartFarmApp.swift */,
+				38EFFB98155C9E788F0E30A7 /* Theme.swift */,
+			);
+			name = SmartFarm;
+			path = SmartFarm;
+			sourceTree = "<group>";
+		};
+		70C21820372353F7BB5807B6 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4A996879816708B501431B84 /* SmartFarm.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		CAE3443B18008D3BE50B2DB9 /* SmartFarmKit */ = {
+			isa = PBXGroup;
+			children = (
+				9E6B9A038F0F5F8794B7B327 /* AppSettings.swift */,
+				3CECE34BAE5DCB38428568F8 /* Formats.swift */,
+				915299900ED9622E4C8BC4A9 /* Models.swift */,
+				5E0077E212F94E4427F686B6 /* SmartFarmClient.swift */,
+			);
+			name = SmartFarmKit;
+			path = SmartFarmKit;
+			sourceTree = "<group>";
+		};
+		CCF93A197F8F55BDC17ED773 = {
+			isa = PBXGroup;
+			children = (
+				70C21820372353F7BB5807B6 /* Products */,
+				58C4194AE68A32980249DFA5 /* SmartFarm */,
+				CAE3443B18008D3BE50B2DB9 /* SmartFarmKit */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		83BE8440CC91DA511A31BDE8 /* SmartFarm */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 980422BC203392588F1AC330 /* Build configuration list for PBXNativeTarget "SmartFarm" */;
+			buildPhases = (
+				88FFE94693CA204858B59085 /* Sources */,
+				E5FEF0F853CEEB727DF2AB74 /* Frameworks */,
+				0CA7F46CD48A1A284D188EC4 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SmartFarm;
+			productName = SmartFarm;
+			productReference = 4A996879816708B501431B84 /* SmartFarm.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		588480198C15F2ABC5FE4DD8 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+			};
+			buildConfigurationList = 6F8FDECBA2297412E5E601A8 /* Build configuration list for PBXProject "SmartFarm" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = ko;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ko,
+				Base,
+			);
+			mainGroup = CCF93A197F8F55BDC17ED773;
+			minimizedProjectReferenceProxies = 0;
+			preferredProjectObjectVersion = 100;
+			productRefGroup = 70C21820372353F7BB5807B6 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				83BE8440CC91DA511A31BDE8 /* SmartFarm */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0CA7F46CD48A1A284D188EC4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		88FFE94693CA204858B59085 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9A92C188E079E44D149A191C /* AlarmView.swift in Sources */,
+				2194EC49CFEA7BEF83119C8A /* AppModel.swift in Sources */,
+				79C22DD2C6CEFAB76EA1433F /* ChartView.swift in Sources */,
+				F3E76C85305CAD0F8E4B952A /* Components.swift in Sources */,
+				5EFD4C405DE04AB08005B621 /* ControlView.swift in Sources */,
+				4C0437ADCAA6403FC4E0A6BC /* DashboardView.swift in Sources */,
+				ED22A3A3BCEC9D0863A456D8 /* SettingsView.swift in Sources */,
+				4C69421AB5930E020D7E9B6D /* SmartFarmApp.swift in Sources */,
+				22D67D9A350F3DFDDF6B1FB3 /* Theme.swift in Sources */,
+				0A3C101D7018E1705B56229B /* AppSettings.swift in Sources */,
+				719ADE2B6EE2496FFDA877A9 /* Formats.swift in Sources */,
+				F7421A6B9142E3684EE1F83A /* Models.swift in Sources */,
+				C16F1F9A3E6E09CCD89E43FE /* SmartFarmClient.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		47BAB654B14F09143C7CF4D1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = SmartFarm/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = kr.smartfarm.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		541D57E075B286AA8F0A72ED /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		56566588B65EF5405CB66EA9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		B915DB9C1A8D20A39359E0E9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = SmartFarm/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = kr.smartfarm.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		6F8FDECBA2297412E5E601A8 /* Build configuration list for PBXProject "SmartFarm" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				541D57E075B286AA8F0A72ED /* Debug */,
+				56566588B65EF5405CB66EA9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		980422BC203392588F1AC330 /* Build configuration list for PBXNativeTarget "SmartFarm" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B915DB9C1A8D20A39359E0E9 /* Release */,
+				47BAB654B14F09143C7CF4D1 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 588480198C15F2ABC5FE4DD8 /* Project object */;
+}

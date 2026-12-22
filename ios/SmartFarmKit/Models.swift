@@ -446,13 +446,11 @@ public struct ServerError: Decodable, Sendable {
 extension KeyedDecodingContainer {
     /// 키가 없거나 타입이 달라도 기본값으로 대체한다.
     func value<T: Decodable>(_ type: T.Type, forKey key: Key, default defaultValue: T) -> T {
-        guard let decoded = try? decodeIfPresent(T.self, forKey: key) else { return defaultValue }
-        return decoded ?? defaultValue
+        (try? decodeIfPresent(T.self, forKey: key)) ?? defaultValue
     }
 
     /// 키가 없거나 타입이 달라도 nil 로 처리한다.
     func optional<T: Decodable>(_ type: T.Type, forKey key: Key) -> T? {
-        guard let decoded = try? decodeIfPresent(T.self, forKey: key) else { return nil }
-        return decoded
+        try? decodeIfPresent(T.self, forKey: key)
     }
 }

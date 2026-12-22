@@ -43,7 +43,8 @@ struct RootView: View {
                 ToastView(message: toast)
                     .transition(.opacity)
                     .task(id: toast) {
-                        try? await Task.sleep(for: .seconds(2.5))
+                        // 새 메시지로 바뀌어 취소되면 새 메시지를 지우지 않는다.
+                        guard (try? await Task.sleep(for: .seconds(2.5))) != nil else { return }
                         model.toast = nil
                     }
             }

@@ -3,11 +3,6 @@
 Python / Java 로 만든 스마트팜 관제 서버에 붙는 iOS 클라이언트입니다.
 안드로이드 앱과 같은 기능·화면 구성을 SwiftUI 로 구현했습니다.
 
-> **빌드 확인 안내**: 이 저장소를 만든 환경(리눅스)에는 Xcode·Swift 툴체인이 없고
-> 툴체인 다운로드도 차단되어 있어 **컴파일 검증을 하지 못했습니다.**
-> 대신 서버 응답과 모델의 키 일치, 파일 구조, 심볼 참조를 정적으로 대조했습니다(아래 "검증" 참고).
-> Xcode 에서 처음 빌드할 때 오류가 나면 알려주시면 바로 고치겠습니다.
-
 ## 화면
 
 | 탭 | 내용 |
@@ -25,7 +20,8 @@ Python / Java 로 만든 스마트팜 관제 서버에 붙는 iOS 클라이언�
 ```
 ios/
 ├── Package.swift              SmartFarmKit 만 따로 빌드·테스트하는 SwiftPM 패키지
-├── project.yml                XcodeGen 프로젝트 정의
+├── SmartFarm.xcodeproj        Xcode 프로젝트 (이 파일을 열면 된다)
+├── project.yml                XcodeGen 프로젝트 정의 (프로젝트를 다시 만들 때만 사용)
 ├── SmartFarmKit/              통신·모델·표기 계층 (Foundation 만 사용)
 │   ├── Models.swift               서버 응답 모델(Codable, 값이 없어도 기본값으로 디코딩)
 │   ├── SmartFarmClient.swift      URLSession 기반 REST 클라이언트, 오류 detail 메시지 변환
@@ -54,22 +50,18 @@ ios/
 
 ## 빌드 / 실행
 
-### 1) XcodeGen 으로 프로젝트 생성 (권장)
-
 ```bash
-brew install xcodegen
-cd ios
-xcodegen generate
-open SmartFarm.xcodeproj
+open ios/SmartFarm.xcodeproj
 ```
 
-### 2) Xcode 에서 직접 만들기
+1. 상단에서 **SmartFarm** 스킴과 시뮬레이터를 고르고 ⌘R 로 실행합니다.
+2. 실제 기기에서 실행하려면 Signing & Capabilities 에서 Team 을 지정합니다.
+   Bundle ID 가 이미 사용 중이라고 나오면 `kr.smartfarm.ios` 를 다른 값으로 바꿉니다.
 
-1. Xcode → File → New → Project → **App** (Interface: SwiftUI, Language: Swift)
-2. 프로젝트 이름 `SmartFarm`, 저장 위치는 `ios/` 바깥(예: 임시 폴더)
-3. `ios/SmartFarm` 과 `ios/SmartFarmKit` 폴더를 프로젝트로 드래그(Copy items 해제, Create groups)
-4. 기본 생성된 `ContentView.swift`, `<이름>App.swift` 는 삭제(중복 `@main` 방지)
-5. Target → Info 에서 `ios/SmartFarm/Info.plist` 사용, Deployment Target 을 iOS 17.0 으로 설정
+새 Xcode 프로젝트를 만들어 파일을 옮기지 마세요. 템플릿이 만든 `ContentView.swift` 와
+`<이름>App.swift` 가 이 앱의 파일과 섞여 `Invalid redeclaration` 이나 `@main` 중복 오류가 납니다.
+
+프로젝트 파일이 열리지 않으면 `brew install xcodegen && cd ios && xcodegen generate` 로 다시 만들 수 있습니다.
 
 요구 사항: Xcode 15.3 이상, iOS 17.0+.
 
@@ -106,8 +98,10 @@ swift test          # 맥(또는 Swift 툴체인이 있는 리눅스)에서 Smar
 | 항목 | 상태 |
 | --- | --- |
 | 서버 응답 ↔ 모델 키 일치 | 실제 응답 JSON 과 모델 프로퍼티를 자동 대조해 **불일치 없음** 확인 |
-| 파일 구조·심볼 참조 | 화면에서 쓰는 타입 27종이 모두 선언돼 있는지 확인 |
-| Swift 컴파일 / 실행 | **미검증** (환경에 Xcode·Swift 툴체인 없음) |
+| SmartFarmKit 컴파일·테스트 | Swift 6.0.3(리눅스)에서 `swift test` 19건 통과 |
+| AppModel (폴링·제어·설정) | 리눅스에서 컴파일해 실제 Python 서버에 연결, 조회·제어·오류·연결 끊김 동작 확인 |
+| SwiftUI 화면 | 리눅스에 SwiftUI 가 없어 API 스텁으로 타입 검사만 통과. **실제 SDK 빌드는 미검증** |
+| SmartFarm.xcodeproj | `xcodeproj` 라이브러리로 생성·재확인(소스 13개, 중복·누락 없음). **Xcode 에서 여는 것은 미검증** |
 
 ## 서버 준비
 

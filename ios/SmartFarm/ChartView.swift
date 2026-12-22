@@ -140,6 +140,8 @@ struct ChartView: View {
         errorText = nil
         do {
             readings = try await model.readings(sensorID: sensorID, range: range)
+        } catch is CancellationError {
+            return  // 센서·구간을 바꿔 새 조회가 시작됐다.
         } catch {
             errorText = (error as? APIError)?.message ?? error.localizedDescription
         }
