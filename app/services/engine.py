@@ -6,7 +6,7 @@
   3) 자동 제어 조건 평가
   4) 도래한 일정 제어 실행 (닫힘 조건이 충족된 장비는 열지 않는다)
   5) 새로 충족된 자동 제어 규칙 실행
-  6) 보관기간이 지난 계측값 정리(기동 직후와 하루 1회)
+  6) 보관기간이 지난 계측값 정리(1시간마다)
 """
 
 from __future__ import annotations
@@ -28,6 +28,10 @@ from .scheduler import ScheduleEngine
 from .simulator import SensorSimulator, WeatherSimulator
 
 log = logging.getLogger("smartfarm.engine")
+
+PURGE_INTERVAL_SEC = 3600
+# 한 번에 지우는 계측값. 지우는 동안에는 제어 결과를 저장할 수 없으므로, 많이 밀려 있으면 여러 주기에 나누어 지운다
+PURGE_BATCH = 5000
 
 
 class ControlEngine:
@@ -53,7 +57,7 @@ class ControlEngine:
         self._tick_lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self._last_purge: datetime | None = None
+        self._ticks_since_purge = 0
         self.last_tick_at: str | None = None
 
     # -- 1 tick -------------------------------------------------------
@@ -70,10 +74,7 @@ class ControlEngine:
         executed = self._step("일정 제어", lambda: self._run_schedules(now))
         fired = self._step("자동 제어", lambda: self.automation.act(self.site_id, now_iso))
 
-        purged = 0
-        if self._last_purge is None or now - self._last_purge > timedelta(hours=24):
-            purged = self._step("계측값 정리", lambda: self.purge(now), default=0)
-            self._last_purge = now
+        purged = self._step("계측값 정리", lambda: self._purge_hourly(now), default=0)
 
         self.last_tick_at = now_iso
         return {
@@ -105,9 +106,16 @@ class ControlEngine:
             log.exception("%s 처리 실패", name)
             return default
 
-    def purge(self, now: datetime) -> int:
+    def _purge_hourly(self, now: datetime) -> int:
+        """기동 직후에는 지우지 않는다. 날짜가 틀린 채 켜졌다면 기록이 모두 사라지기 전에 바로잡을 시간이 필요하다."""
+        self._ticks_since_purge += 1
+        if self._ticks_since_purge * self.tick_seconds < PURGE_INTERVAL_SEC:
+            return 0
         cutoff = to_iso(now - timedelta(days=settings.reading_retention_days))
-        return sensor_repo.purge_readings_before(self.db, cutoff)
+        purged = sensor_repo.purge_readings_before(self.db, cutoff, PURGE_BATCH)
+        if purged < PURGE_BATCH:
+            self._ticks_since_purge = 0
+        return purged
 
     # -- 백그라운드 실행 ----------------------------------------------
     def safe_tick(self) -> None:

@@ -86,7 +86,7 @@ public class CommandLineTasks implements ApplicationRunner {
             case "seed" -> seed(intOption(args, "hours", 24), intOption(args, "step", 10));
             case "tick" -> print(engine.tick());
             case "status" -> status();
-            case "purge" -> log.info("계측값 {}건을 정리했습니다.", engine.purge());
+            case "purge" -> log.info("계측값 {}건을 정리했습니다.", engine.purgeAll());
             case "set-password" -> succeeded = setPassword(stringOption(args, "username", "evk0402"));
             default -> {
                 log.error("알 수 없는 작업: {} (seed | tick | status | purge | set-password)", task);

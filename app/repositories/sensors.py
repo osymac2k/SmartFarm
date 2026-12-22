@@ -190,5 +190,17 @@ def stats_since(db: Database, sensor_id: int, start_iso: str) -> dict[str, Any] 
     )
 
 
-def purge_readings_before(db: Database, cutoff_iso: str) -> int:
-    return db.execute("DELETE FROM sensor_reading WHERE measured_at < ?", (cutoff_iso,))
+def purge_readings_before(db: Database, cutoff_iso: str, limit: int) -> int:
+    """오래된 계측값을 limit 건까지 지우고 지운 건수를 돌려준다."""
+    with db.transaction() as conn:
+        return conn.execute(
+            """
+            DELETE FROM sensor_reading
+             WHERE id IN (
+                   SELECT r.id
+                     FROM sensor s
+                    CROSS JOIN sensor_reading r ON r.sensor_id = s.id AND r.measured_at < ?
+                    LIMIT ?)
+            """,
+            (cutoff_iso, limit),
+        ).rowcount

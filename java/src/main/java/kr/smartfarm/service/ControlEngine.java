@@ -29,11 +29,16 @@ import org.springframework.stereotype.Service;
  *   <li>자동 제어 조건 평가</li>
  *   <li>도래한 일정 제어 실행(닫힘 조건이 충족된 장비는 열지 않는다)</li>
  *   <li>새로 충족된 자동 제어 규칙 실행</li>
- *   <li>보관기간이 지난 계측값 정리(기동 직후와 하루 1회)</li>
+ *   <li>보관기간이 지난 계측값 정리(1시간마다)</li>
  * </ol>
  */
 @Service
 public class ControlEngine {
+
+    /** 한 번에 지우는 계측값. 지우는 동안에는 제어 결과를 저장할 수 없으므로, 많이 밀려 있으면 여러 주기에 나누어 지운다. */
+    public static final int PURGE_BATCH = 5000;
+
+    private static final int PURGE_INTERVAL_SEC = 3600;
 
     private static final Logger log = LoggerFactory.getLogger(ControlEngine.class);
 
@@ -51,7 +56,7 @@ public class ControlEngine {
 
     private ScheduledExecutorService executor;
     private volatile ScheduledFuture<?> loop;
-    private Instant lastPurge;
+    private int ticksSincePurge;
     private volatile String lastTickAt;
 
     public ControlEngine(
@@ -100,11 +105,7 @@ public class ControlEngine {
         List<AutomationEngine.FiredRule> fired =
                 step("자동 제어", List.of(), () -> automationEngine.act(nowIso));
 
-        int purged = 0;
-        if (lastPurge == null || Duration.between(lastPurge, now).compareTo(Duration.ofHours(24)) > 0) {
-            purged = step("계측값 정리", 0, () -> purge(now));
-            lastPurge = now;
-        }
+        int purged = step("계측값 정리", 0, () -> purgeHourly(now));
 
         lastTickAt = nowIso;
         return new TickResult(nowIso, readings, raised, fired, executed, purged);
@@ -129,12 +130,40 @@ public class ControlEngine {
         }
     }
 
-    public int purge() {
-        return purge(TimeUtil.nowUtc(clock));
+    /** 기동 직후에는 지우지 않는다. 날짜가 틀린 채 켜졌다면 기록이 모두 사라지기 전에 바로잡을 시간이 필요하다. */
+    private int purgeHourly(Instant now) {
+        ticksSincePurge++;
+        if ((long) ticksSincePurge * properties.getTickSeconds() < PURGE_INTERVAL_SEC) {
+            return 0;
+        }
+        int purged = purge(now);
+        if (purged < PURGE_BATCH) {
+            ticksSincePurge = 0;
+        }
+        return purged;
+    }
+
+    /** 보관기간이 지난 계측값을 모두 지운다. 실행 중인 서버가 사이사이 저장할 수 있게 쉬어 가며 나누어 지운다. */
+    public int purgeAll() {
+        int total = 0;
+        while (true) {
+            int purged = purge(TimeUtil.nowUtc(clock));
+            total += purged;
+            if (purged < PURGE_BATCH) {
+                return total;
+            }
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return total;
+            }
+        }
     }
 
     private int purge(Instant now) {
-        return sensors.purgeBefore(TimeUtil.toIso(now.minus(Duration.ofDays(properties.getReadingRetentionDays()))));
+        String cutoff = TimeUtil.toIso(now.minus(Duration.ofDays(properties.getReadingRetentionDays())));
+        return sensors.purgeBefore(cutoff, PURGE_BATCH);
     }
 
     @EventListener(ApplicationReadyEvent.class)

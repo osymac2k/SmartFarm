@@ -91,7 +91,7 @@ class DatabaseTest extends AbstractIntegrationTest {
         reading("EXT_TEMP", 12.0, null, TimeUtil.toIso(Instant.now().minus(Duration.ofDays(40))));
         reading("EXT_TEMP", 24.0);
 
-        sensors.purgeBefore(TimeUtil.toIso(Instant.now().minus(Duration.ofDays(30))));
+        sensors.purgeBefore(TimeUtil.toIso(Instant.now().minus(Duration.ofDays(30))), 10);
         assertThat(count("sensor_reading")).isEqualTo(1);
     }
 

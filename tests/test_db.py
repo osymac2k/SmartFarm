@@ -46,7 +46,7 @@ def test_purge_old_readings(db, reading):
     reading("EXT_TEMP", 12.0, measured_at=to_iso(utcnow() - timedelta(days=40)))
     reading("EXT_TEMP", 24.0)
 
-    sensor_repo.purge_readings_before(db, to_iso(utcnow() - timedelta(days=30)))
+    sensor_repo.purge_readings_before(db, to_iso(utcnow() - timedelta(days=30)), 10)
     assert db.scalar("SELECT COUNT(*) FROM sensor_reading") == 1
 
 

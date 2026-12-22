@@ -19,6 +19,7 @@
     requested: 0,  // 화면 데이터 요청 번호와, 그중 화면에 그린 마지막 번호
     rendered: 0,
     busy: new Map(),  // 처리 중인 제어 요청의 경로와, 요청한 값
+    loginFrom: null,  // 로그인 창을 띄운 버튼
     timer: null,
   };
 
@@ -145,7 +146,9 @@
 
   function openLogin() {
     $("login-error").textContent = "";
-    if (!$("login-dialog").open) $("login-dialog").showModal();
+    if ($("login-dialog").open) return;
+    state.loginFrom = document.activeElement && document.activeElement.dataset.key;
+    $("login-dialog").showModal();
   }
 
   async function submitLogin(event) {
@@ -253,6 +256,10 @@
   function keepFocus(render) {
     const key = document.activeElement && document.activeElement.dataset.key;
     render();
+    focusKey(key);
+  }
+
+  function focusKey(key) {
     const node = key && document.querySelector('[data-key="' + key + '"]');
     if (node) node.focus({ preventScroll: true });
   }
@@ -621,6 +628,12 @@
     $("user-button").addEventListener("click", onUserButton);
     $("login-form").addEventListener("submit", submitLogin);
     $("login-cancel").addEventListener("click", function () { $("login-dialog").close(); });
+    // 로그인 창이 떠 있는 동안 목록을 다시 그렸으므로, 누르던 버튼을 찾아 돌아간다
+    $("login-dialog").addEventListener("close", function () { focusKey(state.loginFrom); });
+    // 누르고 있는 Enter 는 버튼을 되풀이해 누른다. 장비가 열림과 닫힘을 반복하지 않게 한 번만 받는다
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" && event.repeat) event.preventDefault();
+    });
     $("alarm-button").addEventListener("click", async function () {
       if (!requireLogin()) return;
       try {

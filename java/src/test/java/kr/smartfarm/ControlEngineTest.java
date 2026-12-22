@@ -28,6 +28,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import kr.smartfarm.config.SmartFarmProperties;
 import kr.smartfarm.domain.ControlAction;
 import kr.smartfarm.domain.ControlSource;
@@ -196,16 +197,30 @@ class ControlEngineTest extends AbstractApiTest {
     }
 
     @Test
-    @DisplayName("오래된 계측값은 기동 직후와 하루 1회 정리한다")
-    void oldReadingsAreRemovedAtStartAndOnceADay() {
-        Instant now = Instant.now();
+    @DisplayName("오래된 계측값은 1시간마다 나누어 정리한다")
+    void oldReadingsAreRemovedLittleByLittle() {
+        properties.setTickSeconds(600);
         ControlEngine engine = engine(automation);
-        List<Integer> removed = new ArrayList<>();
-        for (int hours : new int[] {0, 23, 25}) {
-            reading("EXT_RAIN", 0.0, null, TimeUtil.toIso(now.minus(Duration.ofDays(40))));
-            removed.add(engine.tick(now.plus(Duration.ofHours(hours))).purgedReadings());
+        String old = TimeUtil.toIso(Instant.now().minus(Duration.ofDays(40)));
+        List<Object[]> rows = new ArrayList<>();
+        for (int count = 0; count < ControlEngine.PURGE_BATCH + 3; count++) {
+            rows.add(new Object[] {1L + count % 5, old, 1.0, null});
         }
-        assertThat(removed).containsExactly(1, 0, 2);
+        sensors.insertReadings(rows);
+        long kept = reading("EXT_RAIN", 0.0);
+        // 날짜가 틀린 채 켜졌을 때 바로잡을 수 있게, 켜고 1시간(6주기)이 지나야 시작한다
+        assertThat(purged(engine, 7)).containsExactly(0, 0, 0, 0, 0, ControlEngine.PURGE_BATCH, 3);
+        assertThat(jdbc.queryForList("SELECT id FROM sensor_reading", Long.class)).containsExactly(kept);
+
+        reading("EXT_RAIN", 0.0, null, old);
+        assertThat(purged(engine, 6)).containsExactly(0, 0, 0, 0, 0, 1);
+
+        sensors.insertReadings(rows);
+        assertThat(engine.purgeAll()).isEqualTo(rows.size());
+    }
+
+    private static List<Integer> purged(ControlEngine engine, int ticks) {
+        return Stream.generate(() -> engine.tick().purgedReadings()).limit(ticks).toList();
     }
 
     @Test

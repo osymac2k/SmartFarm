@@ -191,15 +191,22 @@ def test_commands_follow_the_simulator_setting(tmp_path, monkeypatch, capsys, op
     assert started == [simulated]
 
 
-def test_old_readings_are_removed_at_start_and_once_a_day(db, reading):
-    """매일 서버를 다시 켜는 곳에서도 오래된 계측값이 계속 쌓이지 않게 한다."""
-    now = utcnow()
-    engine = ControlEngine(db, simulate=False)
-    removed = []
-    for hours in (0, 23, 25):
-        reading("EXT_RAIN", 0.0, measured_at=to_iso(now - timedelta(days=40)))
-        removed.append(engine.tick(now + timedelta(hours=hours))["purged_readings"])
-    assert removed == [1, 0, 2]
+def test_old_readings_are_removed_little_by_little(db, reading):
+    """매일 다시 켜는 서버에서도 정리하되, 많이 밀려 있어도 제어를 막지 않게 나누어 지운다."""
+    engine = ControlEngine(db, simulate=False, tick_seconds=600)
+    old = to_iso(utcnow() - timedelta(days=40))
+    db.execute_many(
+        "INSERT INTO sensor_reading (sensor_id, measured_at, value) VALUES (?, ?, 1)",
+        [(1 + count % 5, old) for count in range(engine_module.PURGE_BATCH + 3)],
+    )
+    kept = reading("EXT_RAIN", 0.0)
+    removed = [engine.tick()["purged_readings"] for _ in range(7)]
+    # 날짜가 틀린 채 켜졌을 때 바로잡을 수 있게, 켜고 1시간(6주기)이 지나야 시작한다
+    assert removed == [0] * 5 + [engine_module.PURGE_BATCH, 3]
+    assert [row["id"] for row in db.query("SELECT id FROM sensor_reading")] == [kept]
+
+    reading("EXT_RAIN", 0.0, measured_at=old)
+    assert [engine.tick()["purged_readings"] for _ in range(6)] == [0] * 5 + [1]
 
 
 def test_long_interval_must_be_set_for_the_whole_program(tmp_path):

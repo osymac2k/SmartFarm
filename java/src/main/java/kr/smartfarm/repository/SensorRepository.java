@@ -212,8 +212,19 @@ public class SensorRepository extends JdbcSupport {
                 value);
     }
 
-    public int purgeBefore(String cutoffIso) {
-        return jdbc.update("DELETE FROM sensor_reading WHERE measured_at < ?", cutoffIso);
+    /** 오래된 계측값을 limit 건까지 지우고 지운 건수를 돌려준다. */
+    public int purgeBefore(String cutoffIso, int limit) {
+        return jdbc.update(
+                """
+                DELETE FROM sensor_reading
+                 WHERE id IN (
+                       SELECT r.id
+                         FROM sensor s
+                        CROSS JOIN sensor_reading r ON r.sensor_id = s.id AND r.measured_at < ?
+                        LIMIT ?)
+                """,
+                cutoffIso,
+                limit);
     }
 
     public int countActive(long siteId) {
