@@ -3,6 +3,7 @@ import Foundation
 /// 앱 설정 값.
 public struct AppSettings: Equatable, Sendable {
     public var baseURLText: String
+    /// 마지막으로 로그인한 아이디. 로그인 칸을 미리 채우는 데만 쓴다.
     public var username: String
     public var refreshSeconds: Int
 
@@ -11,7 +12,7 @@ public struct AppSettings: Equatable, Sendable {
 
     public init(
         baseURLText: String = AppSettings.defaultBaseURL,
-        username: String = "evk0402",
+        username: String = "",
         refreshSeconds: Int = 10
     ) {
         self.baseURLText = baseURLText

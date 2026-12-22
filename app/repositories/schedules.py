@@ -10,7 +10,7 @@ from ..db import Database
 SCHEDULE_SELECT = """
     SELECT s.id, s.house_id, s.device_id, s.name, s.action, s.schedule_type,
            s.run_time, s.run_date, s.days_of_week, s.duration_min, s.enabled,
-           s.last_run_at, s.sort_order,
+           s.last_run_at, s.sort_order, s.armed_at, s.created_at,
            h.name AS house_name,
            d.name AS device_name, d.control_kind
       FROM schedule_rule s
@@ -60,8 +60,17 @@ def create_schedule(
     )
 
 
-def set_enabled(db: Database, schedule_id: int, enabled: bool) -> None:
-    db.execute("UPDATE schedule_rule SET enabled = ? WHERE id = ?", (int(enabled), schedule_id))
+def set_enabled(db: Database, schedule_id: int, enabled: bool, now_iso: str) -> None:
+    """사용 여부 변경. 새로 켜면 그 이전에 지난 실행 시각은 따라잡지 않는다."""
+    db.execute(
+        """
+        UPDATE schedule_rule
+           SET armed_at = CASE WHEN enabled = 0 AND ? = 1 THEN ? ELSE armed_at END,
+               enabled = ?
+         WHERE id = ?
+        """,
+        (int(enabled), now_iso, int(enabled), schedule_id),
+    )
 
 
 def mark_run(db: Database, schedule_id: int, run_at: str) -> None:

@@ -18,6 +18,14 @@ CREATE TABLE IF NOT EXISTS app_user (
     created_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
+-- 로그인 세션. 토큰 원문은 저장하지 않고 SHA-256 해시만 저장한다.
+CREATE TABLE IF NOT EXISTS auth_session (
+    token_hash  TEXT    PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+    created_at  TEXT    NOT NULL,
+    expires_at  TEXT    NOT NULL
+);
+
 -- ---------------------------------------------------------------------
 -- 사업장(농장) / 온실(동)
 -- ---------------------------------------------------------------------
@@ -78,29 +86,8 @@ CREATE TABLE IF NOT EXISTS sensor_reading (
 CREATE INDEX IF NOT EXISTS ix_reading_sensor_time
     ON sensor_reading (sensor_id, measured_at DESC);
 
--- 센서별 최신 계측값
-CREATE VIEW IF NOT EXISTS v_sensor_latest AS
-SELECT  s.id            AS sensor_id,
-        s.site_id       AS site_id,
-        s.house_id      AS house_id,
-        s.code          AS code,
-        s.name          AS name,
-        s.sensor_type   AS sensor_type,
-        s.scope         AS scope,
-        s.unit          AS unit,
-        s.value_kind    AS value_kind,
-        s.sort_order    AS sort_order,
-        r.value         AS value,
-        r.state_text    AS state_text,
-        r.measured_at   AS measured_at
-FROM sensor s
-LEFT JOIN sensor_reading r
-       ON r.id = (SELECT r2.id
-                    FROM sensor_reading r2
-                   WHERE r2.sensor_id = s.id
-                   ORDER BY r2.measured_at DESC, r2.id DESC
-                   LIMIT 1)
-WHERE s.is_active = 1;
+-- 이전 버전의 최신값 뷰. 미래 시각으로 잘못 적재된 값이 정상 값을 가려 더 이상 쓰지 않는다.
+DROP VIEW IF EXISTS v_sensor_latest;
 
 -- ---------------------------------------------------------------------
 -- 제어 장비
@@ -129,6 +116,10 @@ CREATE TABLE IF NOT EXISTS device (
 -- 자동 제어(조건 기반)
 --   조건은 automation_condition 에 행 단위로 저장하고 logic_op 로 결합한다.
 --   예) 감우 = 비안옴 | 온도1 > 30
+--
+--   condition_true_at : 충족을 마지막으로 확인한 시각 (NULL = 미충족)
+--   condition_handled : 충족돼 있는 동안 사람·일정이 제어했으므로, 풀렸다 다시 충족될 때까지 동작하지 않음
+--   hold_until        : 그 제어 뒤, 새로 충족되더라도 이 시각까지는 동작하지 않음
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS automation_rule (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -142,6 +133,9 @@ CREATE TABLE IF NOT EXISTS automation_rule (
     cooldown_sec   INTEGER NOT NULL DEFAULT 60,
     enabled        INTEGER NOT NULL DEFAULT 1,
     last_fired_at  TEXT,
+    condition_true_at TEXT,
+    condition_handled INTEGER NOT NULL DEFAULT 0,
+    hold_until     TEXT,
     sort_order     INTEGER NOT NULL DEFAULT 0,
     created_at     TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
@@ -163,6 +157,7 @@ CREATE INDEX IF NOT EXISTS ix_condition_rule ON automation_condition (rule_id, s
 -- 일정 제어(시간 기반)
 --   schedule_type: daily(매일) | weekly(요일) | once(1회)
 --   days_of_week: '0,1,2' (0=월 ... 6=일)
+--   armed_at    : 마지막으로 사용을 켠 시각. 그 이전에 지난 실행 시각은 따라잡지 않는다.
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS schedule_rule (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -176,11 +171,27 @@ CREATE TABLE IF NOT EXISTS schedule_rule (
     run_time      TEXT    NOT NULL,           -- 'HH:MM' (사업장 표준시)
     run_date      TEXT,                       -- once 전용 'YYYY-MM-DD'
     days_of_week  TEXT,                       -- weekly 전용
-    duration_min  INTEGER,                    -- 지정 시 종료 동작 자동 예약
+    duration_min  INTEGER,                    -- 지정 시 실행 후 N분 뒤 반대 동작을 자동 실행
     enabled       INTEGER NOT NULL DEFAULT 1,
     last_run_at   TEXT,
+    armed_at      TEXT,
     sort_order    INTEGER NOT NULL DEFAULT 0,
     created_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+
+-- ---------------------------------------------------------------------
+-- 지속 시간이 있는 일정의 종료 예약
+--   장비마다 '끄기/닫기'(activates = 0)와 '다시 켜기/열기'(activates = 1)를 하나씩만 둔다.
+--   일정이 아니라 장비에 딸려 있어, 실행 도중 일정을 끄거나 지워도 장비는 제때 멈춘다.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS device_timer (
+    device_id    INTEGER NOT NULL REFERENCES device(id) ON DELETE CASCADE,
+    activates    INTEGER NOT NULL CHECK (activates IN (0, 1)),
+    action       TEXT    NOT NULL CHECK (action IN ('on', 'off', 'open', 'close')),
+    due_at       TEXT    NOT NULL,
+    duration_min INTEGER NOT NULL,            -- 시계가 바로잡혔을 때 due_at 이 이보다 멀어지지 않게 한다
+    schedule_id  INTEGER REFERENCES schedule_rule(id) ON DELETE SET NULL,
+    PRIMARY KEY (device_id, activates)
 );
 
 -- ---------------------------------------------------------------------

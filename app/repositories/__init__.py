@@ -7,6 +7,7 @@ from . import (  # noqa: F401
     logs,
     notices,
     schedules,
+    sessions,
     sensors,
     sites,
     weather,

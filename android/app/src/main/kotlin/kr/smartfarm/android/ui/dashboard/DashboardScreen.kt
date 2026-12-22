@@ -32,9 +32,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kr.smartfarm.android.data.ControlKind
 import kr.smartfarm.android.ui.common.EmptyState
 import kr.smartfarm.android.ui.common.SectionCard
 import kr.smartfarm.android.ui.common.Tag
+import kr.smartfarm.android.ui.common.WarningBanner
 import kr.smartfarm.android.ui.common.deviceIcon
 import kr.smartfarm.android.ui.common.sensorIcon
 import kr.smartfarm.android.ui.common.weatherIcon
@@ -61,8 +63,8 @@ import java.time.ZoneId
 @Composable
 fun DashboardContent(
     data: DashboardDto,
-    busyIds: Set<Long>,
-    onToggleDevice: (Long) -> Unit,
+    isBusy: (ControlKind, Long) -> Boolean,
+    onControlDevice: (DeviceDto, String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -73,8 +75,11 @@ fun DashboardContent(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (data.status.staleSensors.isNotEmpty()) {
+            item { WarningBanner("값이 들어오지 않는 센서: " + data.status.staleSensors.joinToString(", ")) }
+        }
         item { WeatherCard(data, zone) }
-        item { QuickControlCard(data.quickControls, busyIds, onToggleDevice) }
+        item { QuickControlCard(data.quickControls, isBusy, onControlDevice) }
         item { ExternalSensorCard(data.sensors.external) }
         items(data.sensors.internal, key = { it.houseId }) { house ->
             SectionCard(title = "내부 센서", subtitle = house.houseName + (house.crop?.let { " · $it" } ?: "")) {
@@ -166,8 +171,8 @@ private fun WeatherMetric(icon: ImageVector, label: String, value: String, modif
 @Composable
 private fun QuickControlCard(
     devices: List<DeviceDto>,
-    busyIds: Set<Long>,
-    onToggle: (Long) -> Unit,
+    isBusy: (ControlKind, Long) -> Boolean,
+    onControl: (DeviceDto, String) -> Unit,
 ) {
     SectionCard(title = "빠른 제어", subtitle = "탭하면 상태가 전환됩니다") {
         if (devices.isEmpty()) {
@@ -177,7 +182,7 @@ private fun QuickControlCard(
         devices.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { device ->
-                    QuickControlTile(device, busyIds.contains(device.id), onToggle, Modifier.weight(1f))
+                    QuickControlTile(device, isBusy(ControlKind.DEVICE, device.id), onControl, Modifier.weight(1f))
                 }
                 if (row.size == 1) Box(Modifier.weight(1f))
             }
@@ -189,7 +194,7 @@ private fun QuickControlCard(
 private fun QuickControlTile(
     device: DeviceDto,
     busy: Boolean,
-    onToggle: (Long) -> Unit,
+    onControl: (DeviceDto, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val active = device.active
@@ -200,7 +205,7 @@ private fun QuickControlTile(
         modifier = modifier
             .background(background, RoundedCornerShape(10.dp))
             .border(1.dp, borderColor, RoundedCornerShape(10.dp))
-            .clickable(enabled = !busy) { onToggle(device.id) }
+            .clickable(enabled = !busy) { onControl(device, device.oppositeAction) }
             .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -350,6 +355,7 @@ private fun LogCard(logs: List<LogDto>, zone: ZoneId) {
             return@SectionCard
         }
         visible.forEach { log ->
+            val failed = log.result == "failed"
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -364,8 +370,13 @@ private fun LogCard(logs: List<LogDto>, zone: ZoneId) {
                 Text(
                     text = "${log.deviceName} · ${log.actionLabel}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = actionColor(log.action),
+                    color = if (failed) TextDim else actionColor(log.action),
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                if (failed) Tag("실행 안 됨", Amber)
+            }
+            if (failed && !log.message.isNullOrBlank()) {
+                Text(log.message.orEmpty(), color = TextFaint, style = MaterialTheme.typography.labelSmall)
             }
         }
     }

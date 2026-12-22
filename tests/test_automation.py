@@ -56,13 +56,13 @@ def test_engine_executes_and_respects_cooldown(db, reading):
     # 같은 상태에서 재실행하면 추가 제어가 없다
     assert engine.run_once() == []
 
-    # 쿨다운 내 반대 상태로 되돌려도 재발화하지 않는다
+    # 조건이 풀렸다가 다시 충족돼도 쿨다운 안에는 동작하지 않는다
     db.execute("UPDATE device SET state = 'closed' WHERE id = 1")
+    rule_repo.set_condition(db, [1], None, handled=False)
     assert [item for item in engine.run_once() if item["rule_id"] == 1] == []
 
-    # 쿨다운이 지나면 다시 발화한다
-    past = to_iso(utcnow() - timedelta(hours=1))
-    rule_repo.mark_fired(db, 1, past)
+    # 쿨다운이 지나면 다시 동작한다
+    rule_repo.mark_fired(db, 1, to_iso(utcnow() - timedelta(hours=1)))
     assert any(item["rule_id"] == 1 for item in engine.run_once())
 
 

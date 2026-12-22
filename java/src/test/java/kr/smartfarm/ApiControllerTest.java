@@ -9,27 +9,27 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import kr.smartfarm.config.SmartFarmProperties;
 import kr.smartfarm.domain.DeviceState;
 import kr.smartfarm.repository.DeviceRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
 
-@AutoConfigureMockMvc
 @DisplayName("REST API")
-class ApiControllerTest extends AbstractIntegrationTest {
-
-    @Autowired
-    MockMvc mvc;
+class ApiControllerTest extends AbstractApiTest {
 
     @Autowired
     DeviceRepository devices;
+
+    @Autowired
+    SmartFarmProperties properties;
 
     @Test
     @DisplayName("상태 확인")
@@ -43,7 +43,7 @@ class ApiControllerTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("대시보드 스냅샷 구조")
     void dashboardSnapshotShape() throws Exception {
-        mvc.perform(get("/api/dashboard").param("username", "evk0402"))
+        mvc.perform(get("/api/dashboard"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.site.name", is("다온정보기술 사무실")))
                 .andExpect(jsonPath("$.user.username", is("evk0402")))
@@ -60,11 +60,18 @@ class ApiControllerTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("동 안의 센서는 표시 순서(sort_order)를 따른다")
+    void sensorsFollowTheSortOrder() throws Exception {
+        jdbc.update("UPDATE sensor SET sort_order = 0 WHERE code = 'H1_EC'");
+        mvc.perform(get("/api/dashboard")).andExpect(jsonPath("$.sensors.internal[0].sensors[0].code", is("H1_EC")));
+    }
+
+    @Test
     @DisplayName("수동 제어와 이력")
     void manualControlAndLog() throws Exception {
         mvc.perform(post("/api/devices/1/control")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"action\":\"open\",\"actor\":\"evk0402\"}"))
+                        .content("{\"action\":\"open\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.next_state_label", is("열림")));
 
@@ -89,10 +96,20 @@ class ApiControllerTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("토글은 상태를 반전한다")
     void toggleDevice() throws Exception {
-        mvc.perform(post("/api/devices/4/toggle").param("actor", "tester"))
+        mvc.perform(post("/api/devices/4/toggle"))
                 .andExpect(jsonPath("$.next_state", is("open")));
-        mvc.perform(post("/api/devices/4/toggle").param("actor", "tester"))
+        mvc.perform(post("/api/devices/4/toggle"))
                 .andExpect(jsonPath("$.next_state", is("closed")));
+    }
+
+    @Test
+    @DisplayName("Accept 헤더가 달라도 실행한 결과를 JSON 으로 돌려준다")
+    void acceptHeaderDoesNotHideTheResult() throws Exception {
+        for (String accept : new String[] {"text/html", "application/xml", "image/png"}) {
+            mvc.perform(post("/api/devices/4/toggle").header(HttpHeaders.ACCEPT, accept))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.changed", is(true)));
+        }
     }
 
     @Test
@@ -187,15 +204,29 @@ class ApiControllerTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("제어 엔진을 끄면 즉시 실행을 거부한다")
+    void engineTickIsRefusedWhenDisabled() throws Exception {
+        properties.setEngineEnabled(false);
+        try {
+            mvc.perform(post("/api/engine/tick"))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.detail", is("제어 엔진이 비활성 상태입니다.")));
+            mvc.perform(get("/api/engine/status")).andExpect(jsonPath("$.running", is(false)));
+        } finally {
+            properties.setEngineEnabled(true);
+        }
+    }
+
+    @Test
     @DisplayName("로그인")
     void login() throws Exception {
-        mvc.perform(post("/api/auth/login")
+        anonymous.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"evk0402\",\"password\":\"smartfarm\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role", is("admin")));
 
-        mvc.perform(post("/api/auth/login")
+        anonymous.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"evk0402\",\"password\":\"wrong\"}"))
                 .andExpect(status().isUnauthorized());
@@ -213,5 +244,14 @@ class ApiControllerTest extends AbstractIntegrationTest {
                 .getResponse()
                 .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         org.assertj.core.api.Assertions.assertThat(html).contains("팜톡 관제 시스템");
+    }
+
+    @Test
+    @DisplayName("브라우저가 새 버전의 화면이 있는지 매번 확인한다")
+    void browserChecksForANewVersionOfThePage() throws Exception {
+        // 업그레이드한 뒤에도 브라우저가 저장해 둔 이전 화면을 쓰면 로그인과 제어를 할 수 없다
+        for (String path : new String[] {"/index.html", "/js/dashboard.js"}) {
+            mvc.perform(get(path)).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-cache"));
+        }
     }
 }

@@ -4,9 +4,12 @@ import SwiftUI
 import SmartFarmKit
 #endif
 
+// Xcode 15 의 SDK 는 body 만 메인 액터로 본다. body 밖에서도 AppModel 을 읽는 타입에는
+// @MainActor 를 직접 붙인다(다른 화면 파일도 같다).
 @main
+@MainActor
 struct SmartFarmApp: App {
-    @State private var model = AppModel()
+    @State private var model = AppModel(tokens: KeychainTokenStore())
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -27,6 +30,7 @@ struct SmartFarmApp: App {
 }
 
 /// 탭 구성과 공통 상단 바.
+@MainActor
 struct RootView: View {
     @Environment(AppModel.self) private var model
 
@@ -84,7 +88,10 @@ struct RootView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             HStack(spacing: 10) {
-                if let status = model.dashboard?.status {
+                if model.staleMessage != nil {
+                    // 마지막으로 받은 상태가 지금도 맞는지 알 수 없다.
+                    StatusPill(label: "갱신 실패", color: .farmRed)
+                } else if let status = model.dashboard?.status {
                     StatusPill(label: status.label, color: .systemState(status.state))
                 }
                 Button {
@@ -98,6 +105,7 @@ struct RootView: View {
 }
 
 /// 로딩/실패/정상 상태를 공통 처리한다.
+@MainActor
 struct DashboardStateView<Content: View>: View {
     @Environment(AppModel.self) private var model
     @ViewBuilder let content: (Dashboard) -> Content

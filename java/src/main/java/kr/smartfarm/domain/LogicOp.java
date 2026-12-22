@@ -28,6 +28,11 @@ public enum LogicOp {
 
     @JsonCreator
     public static LogicOp of(String code) {
-        return "OR".equalsIgnoreCase(code) ? OR : AND;
+        for (LogicOp logicOp : values()) {
+            if (logicOp.code.equals(code)) {
+                return logicOp;
+            }
+        }
+        throw new IllegalArgumentException("알 수 없는 조건 결합 방식: " + code);
     }
 }

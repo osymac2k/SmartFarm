@@ -1,15 +1,13 @@
 package kr.smartfarm.service;
 
 import java.time.Clock;
-import java.time.Duration;
+import java.time.DateTimeException;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import kr.smartfarm.config.SmartFarmProperties;
 import kr.smartfarm.domain.Records.Alarm;
 import kr.smartfarm.domain.Records.AutomationRule;
@@ -18,6 +16,7 @@ import kr.smartfarm.domain.Records.Device;
 import kr.smartfarm.domain.Records.House;
 import kr.smartfarm.domain.Records.ScheduleRule;
 import kr.smartfarm.domain.Records.SensorValue;
+import kr.smartfarm.domain.Records.SessionUser;
 import kr.smartfarm.domain.Records.Site;
 import kr.smartfarm.domain.Records.WeatherForecast;
 import kr.smartfarm.domain.SensorScope;
@@ -31,6 +30,7 @@ import kr.smartfarm.repository.ScheduleRepository;
 import kr.smartfarm.repository.SensorRepository;
 import kr.smartfarm.repository.SiteRepository;
 import kr.smartfarm.repository.WeatherRepository;
+import kr.smartfarm.util.NumberUtil;
 import kr.smartfarm.util.TimeUtil;
 import kr.smartfarm.web.Views.AlarmView;
 import kr.smartfarm.web.Views.AutomationView;
@@ -45,7 +45,6 @@ import kr.smartfarm.web.Views.SiteView;
 import kr.smartfarm.web.Views.StatusView;
 import kr.smartfarm.web.Views.SummaryView;
 import kr.smartfarm.web.Views.TodayView;
-import kr.smartfarm.web.Views.UserView;
 import kr.smartfarm.web.Views.WeatherView;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -66,6 +65,7 @@ public class DashboardService {
     private final NoticeRepository notices;
     private final WeatherRepository weather;
     private final JdbcTemplate jdbc;
+    private final SiteClock siteClock;
     private final SmartFarmProperties properties;
     private final Clock clock;
 
@@ -80,6 +80,7 @@ public class DashboardService {
             NoticeRepository notices,
             WeatherRepository weather,
             JdbcTemplate jdbc,
+            SiteClock siteClock,
             SmartFarmProperties properties,
             Clock clock) {
         this.sites = sites;
@@ -92,6 +93,7 @@ public class DashboardService {
         this.notices = notices;
         this.weather = weather;
         this.jdbc = jdbc;
+        this.siteClock = siteClock;
         this.properties = properties;
         this.clock = clock;
     }
@@ -157,7 +159,13 @@ public class DashboardService {
     }
 
     public static ScheduleView toView(ScheduleRule schedule, ZonedDateTime now) {
-        ZonedDateTime next = ScheduleEngine.nextDueTime(schedule, now);
+        String nextRunAt;
+        try {
+            ZonedDateTime next = ScheduleEngine.nextDueTime(schedule, now);
+            nextRunAt = next == null ? null : TimeUtil.toIso(next);
+        } catch (DateTimeException | NumberFormatException e) { // 잘못 저장된 일정이 있어도 목록은 보여야 지울 수 있다
+            nextRunAt = null;
+        }
         return new ScheduleView(
                 schedule.id(),
                 schedule.name(),
@@ -169,12 +177,15 @@ public class DashboardService {
                 schedule.runTime(),
                 schedule.runDate(),
                 schedule.daysOfWeek(),
+                schedule.durationMin(),
                 ScheduleEngine.scheduleLabel(schedule),
                 schedule.action(),
                 schedule.action().label(),
                 schedule.enabled(),
                 schedule.lastRunAt(),
-                next == null ? null : TimeUtil.toIso(next));
+                nextRunAt,
+                schedule.sortOrder(),
+                schedule.controlKind());
     }
 
     public static AlarmView toView(Alarm alarm) {
@@ -210,7 +221,9 @@ public class DashboardService {
     // -- 개별 섹션 ----------------------------------------------------
     public SensorsView sensors() {
         long siteId = properties.getSiteId();
-        List<SensorView> all = sensors.findLatestValues(siteId).stream()
+        List<SensorView> all = sensors
+                .findLatestValues(siteId, TimeUtil.nowUtc(clock), properties.staleLimit())
+                .stream()
                 .map(DashboardService::toView)
                 .toList();
         List<SensorView> external = all.stream()
@@ -225,7 +238,6 @@ public class DashboardService {
                     house.crop(),
                     all.stream()
                             .filter(view -> view.houseId() != null && view.houseId() == house.id())
-                            .sorted(Comparator.comparingLong(SensorView::sensorId))
                             .toList()));
         }
         return new SensorsView(external, internal, all);
@@ -233,7 +245,7 @@ public class DashboardService {
 
     public WeatherView weather() {
         long siteId = properties.getSiteId();
-        String today = localNow().toLocalDate().toString();
+        String today = siteClock.now().toLocalDate().toString();
         List<WeatherForecast> forecast = new ArrayList<>();
         List<WeatherForecast> rows = weather.findForecast(siteId, today, 3);
         for (int index = 0; index < rows.size(); index++) {
@@ -247,7 +259,7 @@ public class DashboardService {
 
     /** 금일 요약 - 외부 기온/습도 평균, 강수, 일사량 (전일 대비 추세 포함). */
     public TodayView todaySummary() {
-        ZonedDateTime now = localNow();
+        ZonedDateTime now = siteClock.now();
         String todayStart = TimeUtil.toIso(TimeUtil.startOfDay(now));
         String yesterdayStart = TimeUtil.toIso(TimeUtil.startOfDay(now.minusDays(1)));
 
@@ -260,7 +272,7 @@ public class DashboardService {
                 trend(today.avgTemperature(), yesterday.avgTemperature()),
                 trend(today.avgHumidity(), yesterday.avgHumidity()),
                 today.rainTicks() > 0 ? "강수있음" : "강수없음",
-                today.solarSum() > 0 ? "%sW/m²".formatted(today.solarSum()) : "일사량없음");
+                today.solarSum() > 0 ? "%sW/m²".formatted(NumberUtil.format(today.solarSum())) : "일사량없음");
     }
 
     private Averages averages(String start, String end) {
@@ -272,8 +284,9 @@ public class DashboardService {
                        ROUND(SUM(CASE WHEN s.sensor_type = 'solar' THEN r.value ELSE 0 END), 1) AS solar_sum
                   FROM sensor_reading r
                   JOIN sensor s ON s.id = r.sensor_id
-                 WHERE s.site_id = ? AND s.scope = 'external' AND r.measured_at >= ?
-                """);
+                 WHERE s.site_id = ? AND s.scope = 'external' AND r.measured_at >= ? AND r.%s
+                """
+                        .formatted(SensorRepository.IS_NUMBER));
         List<Object> params = new ArrayList<>(List.of(properties.getSiteId(), start));
         if (end != null) {
             sql.append(" AND r.measured_at < ?");
@@ -314,58 +327,47 @@ public class DashboardService {
                 devices.count(siteId));
     }
 
-    /** 센서 수신 지연 여부로 시스템 상태를 판단한다. */
+    /** 센서 수신 지연 여부로 시스템 상태를 판단한다. 센서가 하나라도 끊기면 정상이 아니다. */
     public StatusView health() {
         long siteId = properties.getSiteId();
-        String newest = sensors.findLatestValues(siteId).stream()
+        Instant now = TimeUtil.nowUtc(clock);
+        List<SensorValue> latest = sensors.findLatestValues(siteId, now, properties.staleLimit());
+        String newest = latest.stream()
                 .map(SensorValue::measuredAt)
-                .filter(java.util.Objects::nonNull)
+                .filter(measuredAt -> measuredAt != null && !measuredAt.isEmpty())
                 .max(Comparator.naturalOrder())
                 .orElse(null);
+        List<String> staleSensors = latest.stream()
+                .filter(value ->
+                        !value.hasValue() || !TimeUtil.isWithin(value.measuredAt(), now, properties.staleLimit()))
+                .map(value -> value.sensor().name())
+                .toList();
 
         String state = "normal";
         String label = "정상";
         if (newest == null) {
             state = "unknown";
             label = "데이터없음";
-        } else {
-            Instant parsed = TimeUtil.parseIso(newest);
-            if (parsed != null
-                    && Duration.between(parsed, TimeUtil.nowUtc(clock)).getSeconds() > properties.getStaleAfterSeconds()) {
-                state = "stale";
-                label = "수신지연";
-            }
+        } else if (!staleSensors.isEmpty()) {
+            state = "stale";
+            label = "수신지연";
         }
-        return new StatusView(state, label, newest, "정상", alarms.countUnacknowledged(siteId));
-    }
-
-    public ZonedDateTime localNow() {
-        return TimeUtil.localNow(clock, zone());
-    }
-
-    public ZoneId zone() {
-        return sites.findSite(properties.getSiteId())
-                .map(site -> ZoneId.of(site.timezone()))
-                .orElseGet(properties::zone);
+        return new StatusView(state, label, newest, staleSensors, "정상", alarms.countUnacknowledged(siteId));
     }
 
     // -- 전체 페이로드 ------------------------------------------------
-    public DashboardView snapshot(String username) {
+    public DashboardView snapshot(SessionUser user) {
         long siteId = properties.getSiteId();
         Site site = sites.findSite(siteId)
                 .orElseThrow(() -> new NotFoundException("사업장을 찾을 수 없습니다: id=" + siteId));
-        ZonedDateTime now = TimeUtil.localNow(clock, ZoneId.of(site.timezone()));
+        ZonedDateTime now = siteClock.now();
         String todayStart = TimeUtil.toIso(TimeUtil.startOfDay(now));
-
-        Optional<UserView> user = username == null
-                ? Optional.empty()
-                : sites.findUser(username).map(row -> new UserView(row.username(), row.displayName()));
 
         return new DashboardView(
                 TimeUtil.toIso(TimeUtil.nowUtc(clock)),
-                now.toOffsetDateTime().toString(),
+                TimeUtil.toLocalIso(now),
                 new SiteView(site.id(), site.code(), site.name(), site.timezone(), sites.findHouses(siteId)),
-                user.orElse(null),
+                user,
                 health(),
                 weather(),
                 notices.findAll(siteId, 8),

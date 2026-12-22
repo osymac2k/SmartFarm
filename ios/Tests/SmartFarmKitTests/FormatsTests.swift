@@ -47,7 +47,25 @@ final class FormatsTests: XCTestCase {
         XCTAssertEqual(normalizedBaseURL("192.168.0.10:8000")?.absoluteString, "http://192.168.0.10:8000/")
         XCTAssertEqual(normalizedBaseURL("http://127.0.0.1:8000/")?.absoluteString, "http://127.0.0.1:8000/")
         XCTAssertEqual(normalizedBaseURL("https://farm.example.com")?.absoluteString, "https://farm.example.com/")
-        XCTAssertNil(normalizedBaseURL("   "))
+        XCTAssertEqual(normalizedBaseURL(" HTTPS://farm.example.com/a ")?.absoluteString, "https://farm.example.com/a/")
+        XCTAssertEqual(normalizedBaseURL("HTTP://192.168.0.10:65535")?.absoluteString, "http://192.168.0.10:65535/")
+        XCTAssertEqual(normalizedBaseURL("[::1]:8000")?.absoluteString, "http://[::1]:8000/")
+        XCTAssertEqual(normalizedBaseURL("Farm.Example.com:8000/A")?.absoluteString, "http://farm.example.com:8000/A/")
+        XCTAssertEqual(normalizedBaseURL("https-farm.local")?.absoluteString, "http://https-farm.local/")
+    }
+
+    func testUnusableBaseURLIsRejected() {
+        let unusable = [
+            "", "   ", "http://", "HTTP://", "https:///", "/", "?", "농장 서버",
+            "http:/192.168.0.10:8000", "http:192.168.0.10:8000", "http://http://192.168.0.10", "ftp://192.168.0.10",
+            "http//192.168.0.10:8000", "HTTPS//farm.example.com", "http.//192.168.0.10:8000", "http/192.168.0.10:8000",
+            "htp//192.168.0.10:8000", "http:8000", "https",
+            "192.168.0.10:0", "192.168.0.10:65536", "192.168.0.10:99999999999999999999", "192.168.0.10:포트",
+            "http://192.168.0.10:8000/?a=1", "http://192.168.0.10:8000/#/", "http://farmer@192.168.0.10:8000",
+        ]
+        for text in unusable {
+            XCTAssertNil(normalizedBaseURL(text), text)
+        }
     }
 
     func testSettingsStoreRoundTrip() throws {

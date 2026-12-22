@@ -2,6 +2,8 @@ package kr.smartfarm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import kr.smartfarm.domain.DeviceState;
@@ -64,6 +66,17 @@ class ScheduleEngineTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("서머타임이 시작돼 건너뛴 시각의 일정도 다음 날 제 시각에 실행한다")
+    void nextDueTimeAfterASkippedHour() {
+        jdbc.update("UPDATE schedule_rule SET run_time = '02:02' WHERE id = 1");
+        var schedule = schedules.findById(1).orElseThrow();
+        ZonedDateTime now = Instant.parse("2026-03-08T07:14:00Z").atZone(ZoneId.of("America/New_York")); // 03:14 EDT
+
+        assertThat(ScheduleEngine.nextDueTime(schedule, now).toLocalDateTime())
+                .isEqualTo(LocalDateTime.of(2026, 3, 9, 2, 2));
+    }
+
+    @Test
     @DisplayName("일정 표기 문자열")
     void scheduleLabel() {
         assertThat(ScheduleEngine.scheduleLabel(schedules.findById(1).orElseThrow()))
@@ -97,7 +110,7 @@ class ScheduleEngineTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("사용하지 않는 일정은 건너뛴다")
     void disabledScheduleIsSkipped() {
-        schedules.setEnabled(1, false);
+        schedules.setEnabled(1, false, "2026-09-06T00:00:00Z");
 
         assertThat(engine.runOnce(local(2026, 9, 6, 10, 56)))
                 .noneMatch(item -> item.scheduleId() == 1L);

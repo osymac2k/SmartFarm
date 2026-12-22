@@ -40,6 +40,26 @@ def insert_log(
     )
 
 
+def is_repeated_failure(
+    db: Database, device_id: int, action: str, source: str, message: str, since_iso: str, now_iso: str
+) -> bool:
+    """since 이후로 이 장비가 같은 실패만 되풀이하고 있는지. 재시도할 때마다 이력을 남기지 않기 위해 쓴다."""
+    return bool(
+        db.query_one(
+            """
+            SELECT 1 FROM control_log f
+             WHERE f.created_at BETWEEN ? AND ?
+               AND f.device_id = ? AND f.action = ? AND f.source = ? AND f.message = ? AND f.result = 'failed'
+               AND NOT EXISTS (SELECT 1 FROM control_log l
+                                WHERE l.created_at >= f.created_at AND l.device_id = f.device_id
+                                  AND l.id > f.id AND l.result <> 'failed')
+             LIMIT 1
+            """,
+            (since_iso, now_iso, device_id, action, source, message),
+        )
+    )
+
+
 def list_logs(
     db: Database,
     site_id: int = 1,

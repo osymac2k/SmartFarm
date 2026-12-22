@@ -24,6 +24,8 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(dashboard.site?.name, "다온정보기술 사무실")
         XCTAssertEqual(dashboard.site?.timezone, "Asia/Seoul")
         XCTAssertEqual(dashboard.user?.username, "evk0402")
+        XCTAssertEqual(dashboard.user?.role, "admin")
+        XCTAssertEqual(dashboard.status.staleSensors, [])
         XCTAssertEqual(dashboard.summary.sensors, 8)
         XCTAssertEqual(dashboard.summary.automations, 7)
         XCTAssertEqual(dashboard.summary.schedules, 19)
@@ -53,6 +55,33 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(dashboard.summary.sensors, 3)
         XCTAssertTrue(dashboard.alarms.isEmpty)
         XCTAssertEqual(dashboard.status.label, "-")
+        XCTAssertEqual(dashboard.status.staleSensors, [])
+        XCTAssertNil(dashboard.user)
+    }
+
+    func testStaleSensorsAndUserRole() throws {
+        let json = Data(#"{"user":{"username":"guest","display_name":"견학","role":"viewer"},"status":{"state":"stale","label":"수신지연","stale_sensors":["외부온도","감우"]}}"#.utf8)
+
+        let dashboard = try decoder().decode(Dashboard.self, from: json)
+
+        XCTAssertEqual(dashboard.status.staleSensors, ["외부온도", "감우"])
+        XCTAssertEqual(dashboard.user?.isViewer, true)
+    }
+
+    func testUserWithoutRoleIsStillDecoded() throws {
+        let dashboard = try decoder().decode(Dashboard.self, from: Data(#"{"user":{"username":"evk0402"}}"#.utf8))
+
+        XCTAssertEqual(dashboard.user?.displayName, "evk0402")
+        XCTAssertEqual(dashboard.user?.role, "")
+        XCTAssertEqual(dashboard.user?.isViewer, false)
+    }
+
+    func testFailedLogIsNotTreatedAsExecuted() throws {
+        let json = Data(#"{"logs":[{"id":2,"device_id":4,"device_name":"선풍기","house_name":"1동","action":"open","action_label":"열림","source":"schedule","source_label":"일정","result":"failed","actor":null,"message":"실행하지 않았습니다.","created_at":"2026-09-06T16:25:00Z"},{"id":1,"device_id":4,"device_name":"선풍기","house_name":"1동","action":"close","action_label":"닫힘","source":"manual","source_label":"수동","result":"success","actor":"evk0402","message":"선풍기 닫힘","created_at":"2026-09-06T16:20:00Z"}]}"#.utf8)
+
+        let logs = try decoder().decode(Dashboard.self, from: json).logs
+
+        XCTAssertEqual(logs.map(\.isFailed), [true, false])
     }
 
     func testQuickControlStateMapping() throws {

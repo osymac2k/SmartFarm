@@ -16,6 +16,7 @@
 		719ADE2B6EE2496FFDA877A9 /* Formats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CECE34BAE5DCB38428568F8 /* Formats.swift */; };
 		79C22DD2C6CEFAB76EA1433F /* ChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59FA5446F2554DFEDB0A3837 /* ChartView.swift */; };
 		9A92C188E079E44D149A191C /* AlarmView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE7BFAA238DEA9DF74219D62 /* AlarmView.swift */; };
+		B64F0C8E1A9D37520FE8C6A3 /* TokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D1E52A94C0B86F3A2E9D415 /* TokenStore.swift */; };
 		C16F1F9A3E6E09CCD89E43FE /* SmartFarmClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0077E212F94E4427F686B6 /* SmartFarmClient.swift */; };
 		ED22A3A3BCEC9D0863A456D8 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE75EEA7E18F8DD416FFD291 /* SettingsView.swift */; };
 		F3E76C85305CAD0F8E4B952A /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 014084AD259F384F56570C02 /* Components.swift */; };
@@ -30,6 +31,7 @@
 		4A996879816708B501431B84 /* SmartFarm.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SmartFarm.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		59FA5446F2554DFEDB0A3837 /* ChartView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChartView.swift; sourceTree = "<group>"; };
 		5E0077E212F94E4427F686B6 /* SmartFarmClient.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SmartFarmClient.swift; sourceTree = "<group>"; };
+		7D1E52A94C0B86F3A2E9D415 /* TokenStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TokenStore.swift; sourceTree = "<group>"; };
 		915299900ED9622E4C8BC4A9 /* Models.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		9E6B9A038F0F5F8794B7B327 /* AppSettings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		C0FDDFFCB5BDE202D3E46672 /* AppModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
@@ -85,6 +87,7 @@
 				3CECE34BAE5DCB38428568F8 /* Formats.swift */,
 				915299900ED9622E4C8BC4A9 /* Models.swift */,
 				5E0077E212F94E4427F686B6 /* SmartFarmClient.swift */,
+				7D1E52A94C0B86F3A2E9D415 /* TokenStore.swift */,
 			);
 			name = SmartFarmKit;
 			path = SmartFarmKit;
@@ -176,6 +179,7 @@
 				719ADE2B6EE2496FFDA877A9 /* Formats.swift in Sources */,
 				F7421A6B9142E3684EE1F83A /* Models.swift in Sources */,
 				C16F1F9A3E6E09CCD89E43FE /* SmartFarmClient.swift in Sources */,
+				B64F0C8E1A9D37520FE8C6A3 /* TokenStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

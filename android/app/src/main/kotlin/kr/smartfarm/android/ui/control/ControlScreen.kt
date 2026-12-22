@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kr.smartfarm.android.data.ControlKind
 import kr.smartfarm.android.ui.common.EmptyState
 import kr.smartfarm.android.ui.common.SectionCard
 import kr.smartfarm.android.ui.common.deviceIcon
@@ -52,9 +53,8 @@ private val TABS = listOf("장비", "자동 제어", "일정 제어")
 @Composable
 fun ControlContent(
     data: DashboardDto,
-    busyIds: Set<Long>,
-    onControlDevice: (Long, String) -> Unit,
-    onToggleDevice: (Long) -> Unit,
+    isBusy: (ControlKind, Long) -> Boolean,
+    onControlDevice: (DeviceDto, String) -> Unit,
     onAutomationEnabled: (AutomationDto, Boolean) -> Unit,
     onScheduleEnabled: (ScheduleDto, Boolean) -> Unit,
     contentPadding: PaddingValues,
@@ -75,9 +75,9 @@ fun ControlContent(
         }
 
         when (selectedTab) {
-            0 -> DeviceList(data.devices, busyIds, onControlDevice, onToggleDevice, contentPadding)
-            1 -> AutomationList(data.automations, busyIds, onAutomationEnabled, contentPadding)
-            else -> ScheduleList(data.schedules, busyIds, onScheduleEnabled, contentPadding, zone)
+            0 -> DeviceList(data.devices, isBusy, onControlDevice, contentPadding, zone)
+            1 -> AutomationList(data.automations, isBusy, onAutomationEnabled, contentPadding)
+            else -> ScheduleList(data.schedules, isBusy, onScheduleEnabled, contentPadding, zone)
         }
     }
 }
@@ -85,10 +85,10 @@ fun ControlContent(
 @Composable
 private fun DeviceList(
     devices: List<DeviceDto>,
-    busyIds: Set<Long>,
-    onControlDevice: (Long, String) -> Unit,
-    onToggleDevice: (Long) -> Unit,
+    isBusy: (ControlKind, Long) -> Boolean,
+    onControlDevice: (DeviceDto, String) -> Unit,
     contentPadding: PaddingValues,
+    zone: ZoneId,
 ) {
     if (devices.isEmpty()) {
         EmptyState("등록된 장비가 없습니다")
@@ -99,7 +99,7 @@ private fun DeviceList(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(devices, key = { it.id }) { device ->
-            DeviceRow(device, busyIds.contains(device.id), onControlDevice, onToggleDevice)
+            DeviceRow(device, isBusy(ControlKind.DEVICE, device.id), onControlDevice, zone)
         }
     }
 }
@@ -108,12 +108,15 @@ private fun DeviceList(
 private fun DeviceRow(
     device: DeviceDto,
     busy: Boolean,
-    onControlDevice: (Long, String) -> Unit,
-    onToggleDevice: (Long) -> Unit,
+    onControlDevice: (DeviceDto, String) -> Unit,
+    zone: ZoneId,
 ) {
     val openClose = device.controlKind == "openclose"
-    val onLabel = if (openClose) "열림" else "켜기"
-    val offLabel = if (openClose) "닫힘" else "끄기"
+    val buttons = listOf(
+        if (openClose) "열림" to "open" else "켜기" to "on",
+        if (openClose) "닫힘" to "close" else "끄기" to "off",
+        "전환" to device.oppositeAction,
+    )
 
     SectionCard(title = device.name, subtitle = device.houseName) {
         Row(
@@ -131,26 +134,25 @@ private fun DeviceRow(
                 Column {
                     Text(device.stateLabel, style = MaterialTheme.typography.titleSmall)
                     Text(
-                        text = "마지막 변경 " + Formats.hourMinute(device.updatedAt),
+                        text = "마지막 변경 " + Formats.hourMinute(device.updatedAt, zone),
                         color = TextFaint,
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
             }
 
-            if (busy) {
-                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { onControlDevice(device.id, if (openClose) "open" else "on") }) {
-                        Text(onLabel, style = MaterialTheme.typography.labelMedium)
-                    }
-                    OutlinedButton(onClick = { onControlDevice(device.id, if (openClose) "close" else "off") }) {
-                        Text(offLabel, style = MaterialTheme.typography.labelMedium)
-                    }
-                    OutlinedButton(onClick = { onToggleDevice(device.id) }) {
-                        Text("전환", style = MaterialTheme.typography.labelMedium)
-                    }
+            if (busy) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            buttons.forEach { (label, action) ->
+                // 요청 중에도 자리를 지켜, 아래 장비의 버튼이 손가락 밑으로 올라오지 않게 한다.
+                OutlinedButton(
+                    onClick = { onControlDevice(device, action) },
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -160,7 +162,7 @@ private fun DeviceRow(
 @Composable
 private fun AutomationList(
     rules: List<AutomationDto>,
-    busyIds: Set<Long>,
+    isBusy: (ControlKind, Long) -> Boolean,
     onEnabled: (AutomationDto, Boolean) -> Unit,
     contentPadding: PaddingValues,
 ) {
@@ -177,7 +179,7 @@ private fun AutomationList(
                 action = rule.actionLabel,
                 actionKey = rule.action,
                 enabled = rule.enabled,
-                busy = busyIds.contains(rule.id),
+                busy = isBusy(ControlKind.AUTOMATION, rule.id),
                 onEnabled = { onEnabled(rule, it) },
             )
         }
@@ -187,7 +189,7 @@ private fun AutomationList(
 @Composable
 private fun ScheduleList(
     schedules: List<ScheduleDto>,
-    busyIds: Set<Long>,
+    isBusy: (ControlKind, Long) -> Boolean,
     onEnabled: (ScheduleDto, Boolean) -> Unit,
     contentPadding: PaddingValues,
     zone: ZoneId,
@@ -206,7 +208,7 @@ private fun ScheduleList(
                 action = schedule.actionLabel,
                 actionKey = schedule.action,
                 enabled = schedule.enabled,
-                busy = busyIds.contains(schedule.id),
+                busy = isBusy(ControlKind.SCHEDULE, schedule.id),
                 onEnabled = { onEnabled(schedule, it) },
             )
         }
@@ -235,7 +237,8 @@ private fun RuleRow(
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
+                // 이름이 길어도 열림/닫힘이 찌그러지지 않게 한다.
+                Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false))
                 Text(action, color = actionColor(actionKey), style = MaterialTheme.typography.labelMedium)
             }
             Text(subtitle, color = TextFaint, style = MaterialTheme.typography.labelSmall)

@@ -5,6 +5,7 @@ import SmartFarmKit
 #endif
 
 /// 알람 요약과 공지사항.
+@MainActor
 struct AlarmView: View {
     @Environment(AppModel.self) private var model
 
@@ -16,9 +17,9 @@ struct AlarmView: View {
                         title: "알람 요약",
                         subtitle: "미확인 \(data.status.unacknowledgedAlarms)건",
                         accessory: AnyView(
-                            Button("일괄 확인") { model.acknowledgeAllAlarms() }
+                            Button("일괄 확인") { model.acknowledgeAllAlarms(on: data.server) }
                                 .font(.system(size: 12))
-                                .disabled(data.status.unacknowledgedAlarms == 0)
+                                .disabled(data.status.unacknowledgedAlarms == 0 || model.isBusy(.alarms))
                         )
                     ) {
                         if data.alarms.isEmpty {

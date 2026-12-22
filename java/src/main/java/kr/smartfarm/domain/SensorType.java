@@ -10,11 +10,11 @@ public enum SensorType {
     SOIL_MOISTURE("soil_moisture", "droplet", 1),
     EC("ec", "flask", 2),
     PH("ph", "flask", 1),
-    CO2("co2", "wind", 0),
-    RAIN("rain", "rain", 0),
+    CO2("co2", "wind", 1),
+    RAIN("rain", "rain", 1),
     WIND_SPEED("wind_speed", "wind", 1),
-    WIND_DIRECTION("wind_direction", "compass", 0),
-    SOLAR("solar", "sun", 0);
+    WIND_DIRECTION("wind_direction", "compass", 1),
+    SOLAR("solar", "sun", 1);
 
     private final String code;
     private final String icon;

@@ -12,6 +12,7 @@ import kr.smartfarm.domain.Records.ReadingPoint;
 import kr.smartfarm.domain.Records.SensorValue;
 import kr.smartfarm.repository.AlarmRepository;
 import kr.smartfarm.repository.SensorRepository;
+import kr.smartfarm.util.NumberUtil;
 import kr.smartfarm.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
@@ -39,7 +40,7 @@ public class AlarmService {
         String now = nowIso != null ? nowIso : TimeUtil.toIso(TimeUtil.nowUtc(clock));
         Instant moment = TimeUtil.parseIso(now);
         long siteId = properties.getSiteId();
-        Map<Long, SensorValue> latest = sensors.latestValueMap(siteId);
+        Map<Long, SensorValue> latest = sensors.freshValueMap(siteId, moment, properties.staleLimit());
         List<RaisedAlarm> raised = new ArrayList<>();
 
         for (AlarmThreshold threshold : alarms.findThresholds(siteId, true)) {
@@ -54,7 +55,7 @@ public class AlarmService {
             Instant lastAt = alarms.findLastOccurrence(threshold.id())
                     .map(TimeUtil::parseIso)
                     .orElse(null);
-            if (lastAt != null && Duration.between(lastAt, moment).getSeconds() < COOLDOWN_SEC) {
+            if (lastAt != null && Duration.between(lastAt, moment).abs().getSeconds() < COOLDOWN_SEC) {
                 continue;
             }
 
@@ -107,12 +108,12 @@ public class AlarmService {
         return created;
     }
 
-    private static String messageFor(AlarmThreshold threshold, Double value) {
+    private static String messageFor(AlarmThreshold threshold, double value) {
         if (threshold.message() != null && !threshold.message().isBlank()) {
             return threshold.message();
         }
         String unit = threshold.unit() == null ? "" : threshold.unit();
-        return "%s %s%s".formatted(threshold.sensorName(), value, unit);
+        return "%s %s%s".formatted(threshold.sensorName(), NumberUtil.format(value), unit);
     }
 
     /** 발생한 알람 1건. */

@@ -4,40 +4,37 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.stateIn
+import kr.smartfarm.core.Notice
 import kr.smartfarm.core.SmartFarmRepository
 import kr.smartfarm.core.net.ApiClient
-import kr.smartfarm.core.net.BaseUrlProvider
-import kr.smartfarm.core.net.DEFAULT_BASE_URL
-import kr.smartfarm.core.net.normalizedBaseUrl
 
-/**
- * 의존성 조립(수동 DI).
- *
- * 서버 주소는 설정에서 바뀔 수 있으므로 인터셉터가 매 요청마다 최신 값을 읽는다.
- */
+/** 의존성 조립(수동 DI). */
 class ServiceLocator(context: Context, enableLogging: Boolean) {
 
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val settingsRepository: SettingsRepository = SettingsRepository(context.applicationContext)
 
-    @Volatile
-    private var currentBaseUrl: String = DEFAULT_BASE_URL
+    /** 현재 설정. 저장소에서 읽어 오기 전에는 null 이다. */
+    val settings: StateFlow<AppSettings?> = settingsRepository.settings
+        .stateIn(appScope, SharingStarted.Eagerly, null)
 
-    /** 구독자에게 설정이 전달되기 전에 서버 주소부터 바꾼다(첫 요청이 기본 주소로 나가지 않도록). */
-    private val appliedSettings = settingsRepository.settings
-        .onEach { currentBaseUrl = it.baseUrl.normalizedBaseUrl() }
+    val repository: SmartFarmRepository = SmartFarmRepository(ApiClient.create(enableLogging = enableLogging))
 
-    val repository: SmartFarmRepository = SmartFarmRepository(
-        ApiClient.create(BaseUrlProvider { currentBaseUrl }, enableLogging = enableLogging)
-    )
+    val dashboardStore: DashboardStore =
+        DashboardStore(repository, settings.filterNotNull(), settingsRepository::clearToken, appScope)
 
-    val dashboardStore: DashboardStore = DashboardStore(repository, appliedSettings, appScope)
+    /** 어느 화면에 있든 띄울 안내. 다 띄우면 비운다. */
+    val notices: MutableStateFlow<List<Notice>> = MutableStateFlow(emptyList())
 
-    init {
-        // 대시보드를 구독하지 않는 동안(연결 테스트 등)에도 주소 변경을 반영한다.
-        appliedSettings.launchIn(appScope)
-    }
+    val controlStore: ControlStore =
+        ControlStore(settings, dashboardStore, settingsRepository::clearToken, notices, appScope)
+
+    val settingsStore: SettingsStore =
+        SettingsStore(settings, settingsRepository, repository, dashboardStore, notices, appScope)
 }

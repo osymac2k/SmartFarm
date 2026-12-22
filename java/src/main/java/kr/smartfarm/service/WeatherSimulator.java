@@ -1,7 +1,5 @@
 package kr.smartfarm.service;
 
-import java.time.Clock;
-import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -21,31 +19,30 @@ public class WeatherSimulator {
 
     private final WeatherRepository weather;
     private final SmartFarmProperties properties;
-    private final Clock clock;
+    private final SiteClock siteClock;
     private final Random random;
 
     @Autowired
-    public WeatherSimulator(WeatherRepository weather, SmartFarmProperties properties, Clock clock) {
-        this(weather, properties, clock, new Random());
+    public WeatherSimulator(WeatherRepository weather, SmartFarmProperties properties, SiteClock siteClock) {
+        this(weather, properties, siteClock, new Random());
     }
 
     public WeatherSimulator(
-            WeatherRepository weather, SmartFarmProperties properties, Clock clock, Random random) {
+            WeatherRepository weather, SmartFarmProperties properties, SiteClock siteClock, Random random) {
         this.weather = weather;
         this.properties = properties;
-        this.clock = clock;
+        this.siteClock = siteClock;
         this.random = random;
     }
 
     public void tick(boolean raining) {
-        Instant moment = TimeUtil.nowUtc(clock);
-        ZonedDateTime local = moment.atZone(properties.zone());
+        ZonedDateTime local = siteClock.now();
         double day = SensorSimulator.diurnal(local.getHour() + local.getMinute() / 60.0);
 
         double temperature = round(21.0 + 8.0 * day + random.nextDouble(-0.6, 0.6), 1);
         double humidity = Math.round((raining ? 88.0 : 70.0) - 20.0 * day + random.nextDouble(-3, 3));
         String condition = raining ? "비" : (day > 0.3 ? CONDITIONS.get(0) : CONDITIONS.get(1));
-        String observedAt = TimeUtil.toIso(moment.truncatedTo(ChronoUnit.MINUTES));
+        String observedAt = TimeUtil.toIso(local.truncatedTo(ChronoUnit.MINUTES));
 
         weather.upsertCurrent(
                 properties.getSiteId(),

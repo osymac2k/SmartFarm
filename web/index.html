@@ -3,9 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'" />
   <title>팜톡 관제 시스템</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🌱</text></svg>" />
-  <link rel="stylesheet" href="/static/css/dashboard.css" />
+  <link rel="stylesheet" href="/static/css/dashboard.css?v=2" />
 </head>
 <body>
   <header class="topbar">
@@ -26,7 +28,7 @@
         <span data-icon="bell"></span>
         <em class="badge" id="alarm-badge">0</em>
       </button>
-      <span class="user-chip"><span data-icon="user"></span><span id="user-name">-</span></span>
+      <button class="user-chip" id="user-button" type="button"><span data-icon="user"></span><span id="user-name">로그인</span></button>
       <button class="icon-button" id="refresh-button" type="button" title="새로고침"><span data-icon="refresh"></span></button>
     </div>
   </header>
@@ -144,10 +146,24 @@
     <span>서버 연결: <strong id="footer-server">-</strong></span>
   </footer>
 
-  <div class="toast" id="toast" hidden></div>
+  <div class="toast" id="toast" role="status" hidden></div>
 
-  <script src="/static/js/icons.js"></script>
-  <script src="/static/js/chart.js"></script>
-  <script src="/static/js/dashboard.js"></script>
+  <dialog class="login-dialog" id="login-dialog" aria-labelledby="login-title">
+    <form id="login-form">
+      <h2 id="login-title">로그인</h2>
+      <p>장비를 제어하려면 로그인하세요.</p>
+      <label>아이디<input name="username" autocomplete="username" autocapitalize="none" required /></label>
+      <label>비밀번호<input name="password" type="password" autocomplete="current-password" required /></label>
+      <p class="login-error" id="login-error" role="alert"></p>
+      <div class="login-actions">
+        <button type="button" id="login-cancel">취소</button>
+        <button type="submit" class="primary">로그인</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/static/js/icons.js?v=2"></script>
+  <script src="/static/js/chart.js?v=2"></script>
+  <script src="/static/js/dashboard.js?v=2"></script>
 </body>
 </html>

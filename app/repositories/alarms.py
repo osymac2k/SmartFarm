@@ -95,7 +95,8 @@ def acknowledge_all(db: Database, acknowledged_at: str, site_id: int = 1) -> int
 
 
 def last_alarm_for_threshold(db: Database, threshold_id: int) -> dict[str, Any] | None:
+    """마지막에 기록된 알람. 시계가 틀렸던 동안의 미래 시각이 계속 최신으로 남지 않게 기록 순서로 찾는다."""
     return db.query_one(
-        "SELECT * FROM alarm WHERE threshold_id = ? ORDER BY occurred_at DESC, id DESC LIMIT 1",
+        "SELECT * FROM alarm WHERE threshold_id = ? ORDER BY id DESC LIMIT 1",
         (threshold_id,),
     )

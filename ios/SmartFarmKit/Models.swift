@@ -7,6 +7,8 @@ import Foundation
 // 값이 빠져도 화면이 깨지지 않도록 컨테이너 성격의 타입은 기본값을 채워 디코딩한다.
 
 public struct Dashboard: Decodable, Sendable {
+    /// 이 화면을 보낸 서버. 응답에는 없고 클라이언트가 채운다. 제어를 화면에 보이던 농장으로만 보내는 데 쓴다.
+    public internal(set) var server: URL?
     public let serverTime: String?
     public let localTime: String?
     public let site: Site?
@@ -75,32 +77,53 @@ public struct House: Decodable, Identifiable, Sendable {
     public let crop: String?
 }
 
+/// 로그인한 사용자. 토큰이 없거나 만료됐으면 서버가 null 을 준다.
 public struct User: Decodable, Sendable {
     public let username: String
     public let displayName: String
+    /// admin | operator | viewer
+    public let role: String
+
+    /// 조회만 가능한 계정인지. 권한 검사는 서버가 하고, 여기서는 안내에만 쓴다.
+    public var isViewer: Bool { role == "viewer" }
+
+    private enum CodingKeys: String, CodingKey { case username, displayName, role }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        username = container.value(String.self, forKey: .username, default: "")
+        displayName = container.value(String.self, forKey: .displayName, default: username)
+        role = container.value(String.self, forKey: .role, default: "")
+    }
 }
 
 public struct SystemStatus: Decodable, Sendable {
     public let state: String
     public let label: String
     public let lastReadingAt: String?
+    /// 값이 들어오지 않는 센서 이름.
+    public let staleSensors: [String]
     public let serverLabel: String
     public let unacknowledgedAlarms: Int
 
     public static let unknown = SystemStatus(
-        state: "unknown", label: "-", lastReadingAt: nil, serverLabel: "-", unacknowledgedAlarms: 0
+        state: "unknown", label: "-", lastReadingAt: nil, staleSensors: [], serverLabel: "-", unacknowledgedAlarms: 0
     )
 
-    public init(state: String, label: String, lastReadingAt: String?, serverLabel: String, unacknowledgedAlarms: Int) {
+    public init(
+        state: String, label: String, lastReadingAt: String?, staleSensors: [String],
+        serverLabel: String, unacknowledgedAlarms: Int
+    ) {
         self.state = state
         self.label = label
         self.lastReadingAt = lastReadingAt
+        self.staleSensors = staleSensors
         self.serverLabel = serverLabel
         self.unacknowledgedAlarms = unacknowledgedAlarms
     }
 
     private enum CodingKeys: String, CodingKey {
-        case state, label, lastReadingAt, serverLabel, unacknowledgedAlarms
+        case state, label, lastReadingAt, staleSensors, serverLabel, unacknowledgedAlarms
     }
 
     public init(from decoder: Decoder) throws {
@@ -108,6 +131,7 @@ public struct SystemStatus: Decodable, Sendable {
         state = container.value(String.self, forKey: .state, default: "unknown")
         label = container.value(String.self, forKey: .label, default: "-")
         lastReadingAt = container.optional(String.self, forKey: .lastReadingAt)
+        staleSensors = container.value([String].self, forKey: .staleSensors, default: [])
         serverLabel = container.value(String.self, forKey: .serverLabel, default: "-")
         unacknowledgedAlarms = container.value(Int.self, forKey: .unacknowledgedAlarms, default: 0)
     }
@@ -197,6 +221,9 @@ public struct Device: Decodable, Identifiable, Sendable {
 
     /// 열림/닫힘 장비인지(아니면 켜짐/꺼짐).
     public var isOpenClose: Bool { controlKind == "openclose" }
+
+    public var activateAction: String { isOpenClose ? "open" : "on" }
+    public var deactivateAction: String { isOpenClose ? "close" : "off" }
 }
 
 public struct SensorGroups: Decodable, Sendable {
@@ -296,6 +323,9 @@ public struct ControlLog: Decodable, Identifiable, Sendable {
     public let actor: String?
     public let message: String?
     public let createdAt: String?
+
+    /// 서버가 실행하지 않은 제어. 이유는 `message` 에 있다.
+    public var isFailed: Bool { result == "failed" }
 }
 
 public struct Summary: Decodable, Sendable {
@@ -401,6 +431,16 @@ public struct ReadingPoint: Decodable, Identifiable, Sendable {
     public var id: String { measuredAt }
 }
 
+// MARK: - 로그인
+
+public struct LoginResponse: Decodable, Sendable {
+    public let token: String
+    public let expiresAt: String?
+    public let username: String
+    public let displayName: String
+    public let role: String
+}
+
 // MARK: - 제어 결과 / 기타 응답
 
 public struct ControlResult: Decodable, Sendable {
@@ -435,6 +475,8 @@ public struct EngineTick: Decodable, Sendable {
 public struct EngineAction: Decodable, Sendable {
     public let deviceName: String?
     public let actionLabel: String?
+    /// 실행하지 않은 이유. 실행했으면 nil.
+    public let error: String?
 }
 
 public struct ServerError: Decodable, Sendable {

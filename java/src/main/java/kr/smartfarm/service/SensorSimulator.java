@@ -1,7 +1,7 @@
 package kr.smartfarm.service;
 
-import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -32,20 +32,21 @@ public class SensorSimulator {
 
     private final SensorRepository sensors;
     private final SmartFarmProperties properties;
-    private final Clock clock;
+    private final SiteClock siteClock;
     private final Random random;
 
     private boolean raining;
 
     @Autowired
-    public SensorSimulator(SensorRepository sensors, SmartFarmProperties properties, Clock clock) {
-        this(sensors, properties, clock, new Random());
+    public SensorSimulator(SensorRepository sensors, SmartFarmProperties properties, SiteClock siteClock) {
+        this(sensors, properties, siteClock, new Random());
     }
 
-    public SensorSimulator(SensorRepository sensors, SmartFarmProperties properties, Clock clock, Random random) {
+    public SensorSimulator(
+            SensorRepository sensors, SmartFarmProperties properties, SiteClock siteClock, Random random) {
         this.sensors = sensors;
         this.properties = properties;
-        this.clock = clock;
+        this.siteClock = siteClock;
         this.random = random;
     }
 
@@ -104,8 +105,8 @@ public class SensorSimulator {
 
     /** 현재 시각 기준 계측값 1세트를 생성한다. */
     public int tick(Instant moment) {
-        Instant at = moment != null ? moment : TimeUtil.nowUtc(clock);
-        ZonedDateTime local = at.atZone(properties.zone());
+        Instant at = moment != null ? moment : siteClock.now().toInstant();
+        ZonedDateTime local = at.atZone(siteClock.zone());
         String measuredAt = TimeUtil.toIso(at);
         boolean wet = advanceRain();
 
@@ -132,12 +133,13 @@ public class SensorSimulator {
             phases.put(sensor.id(), random.nextDouble(-0.8, 0.8));
         }
 
-        Instant end = TimeUtil.nowUtc(clock);
+        ZoneId zone = siteClock.zone();
+        Instant end = siteClock.now().toInstant();
         Instant moment = end.minusSeconds((long) hours * 3600);
         List<Object[]> rows = new ArrayList<>();
 
         while (!moment.isAfter(end)) {
-            ZonedDateTime local = moment.atZone(properties.zone());
+            ZonedDateTime local = moment.atZone(zone);
             String measuredAt = TimeUtil.toIso(moment);
             boolean wet = advanceRain();
             for (Sensor sensor : all) {

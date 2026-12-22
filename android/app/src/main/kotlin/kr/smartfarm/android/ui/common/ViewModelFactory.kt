@@ -7,7 +7,6 @@ import kr.smartfarm.android.ui.alarm.AlarmViewModel
 import kr.smartfarm.android.ui.chart.ChartViewModel
 import kr.smartfarm.android.ui.control.ControlViewModel
 import kr.smartfarm.android.ui.dashboard.DashboardViewModel
-import kr.smartfarm.android.ui.settings.SettingsViewModel
 
 /** 수동 DI 용 뷰모델 팩토리. */
 class SmartFarmViewModelFactory(private val locator: ServiceLocator) : ViewModelProvider.Factory {
@@ -19,7 +18,6 @@ class SmartFarmViewModelFactory(private val locator: ServiceLocator) : ViewModel
             modelClass.isAssignableFrom(ControlViewModel::class.java) -> ControlViewModel(locator)
             modelClass.isAssignableFrom(ChartViewModel::class.java) -> ChartViewModel(locator)
             modelClass.isAssignableFrom(AlarmViewModel::class.java) -> AlarmViewModel(locator)
-            modelClass.isAssignableFrom(SettingsViewModel::class.java) -> SettingsViewModel(locator)
             else -> throw IllegalArgumentException("알 수 없는 뷰모델: ${modelClass.name}")
         }
         return viewModel as T

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 ACTIONS = ("on", "off", "open", "close", "stop")
 
 ACTION_LABELS = {
@@ -51,6 +53,14 @@ SENSOR_TYPE_ICONS = {
 
 ON_STATES = {"on", "open"}
 
+# 지속 시간(duration_min)이 끝났을 때 실행할 반대 동작. 정지는 반대 동작이 없다.
+OPPOSITE_ACTIONS = {"open": "close", "close": "open", "on": "off", "off": "on"}
+
+
+def run_minutes(schedule: dict[str, Any]) -> int | None:
+    """일정이 장비 상태를 유지할 시간(분). 되돌릴 동작이 없는 정지에는 쓰지 않는다(이전 버전은 저장을 막지 않았다)."""
+    return schedule["duration_min"] if schedule["action"] in OPPOSITE_ACTIONS else None
+
 
 def resolve_state(action: str, control_kind: str) -> str:
     """제어 동작을 장비 상태 값으로 변환한다."""
@@ -65,6 +75,15 @@ def resolve_state(action: str, control_kind: str) -> str:
     if action == "stop":
         return "closed" if control_kind == "openclose" else "off"
     raise ValueError(f"알 수 없는 제어 동작: {action}")
+
+
+def supports_action(action: str, control_kind: str) -> bool:
+    """장비 제어 방식에 맞는 동작인지 확인한다."""
+    if control_kind == "onoff":
+        return action not in {"open", "close"}
+    if control_kind == "openclose":
+        return action not in {"on", "off"}
+    return True
 
 
 def action_label(action: str) -> str:

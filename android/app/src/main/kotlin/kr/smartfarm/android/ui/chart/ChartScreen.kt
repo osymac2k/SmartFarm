@@ -2,6 +2,8 @@ package kr.smartfarm.android.ui.chart
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,9 +30,12 @@ import kr.smartfarm.core.format.Formats
 import java.time.ZoneId
 
 /** 센서 데이터 차트 화면. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChartContent(
     state: ChartUiState,
+    /** 화면 위쪽에 이미 보이는 조회 오류. 같은 내용을 차트에서 되풀이하지 않는다. */
+    dashboardError: String?,
     zone: ZoneId,
     onSelectSensor: (Long) -> Unit,
     onSelectRange: (String) -> Unit,
@@ -60,7 +65,7 @@ fun ChartContent(
         }
 
         SectionCard(title = "조회 구간") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChartViewModel.RANGES.forEach { (key, label) ->
                     FilterChip(
                         selected = state.range == key,
@@ -72,15 +77,17 @@ fun ChartContent(
         }
 
         val readings = state.readings
+        val error = state.error?.takeIf { it != dashboardError }
         SectionCard(
             title = readings?.sensor?.name ?: "센서 데이터",
             subtitle = readings?.sensor?.let { meta ->
                 listOfNotNull(meta.houseName, meta.unit.takeIf { it.isNotBlank() }).joinToString(" · ")
             },
         ) {
+            error?.let { WarningBanner(it, error = true) }
             when {
-                state.error != null -> WarningBanner(state.error, error = true)
-                state.loading && readings == null -> LoadingState()
+                readings == null && error != null -> Unit
+                readings == null && state.loading -> LoadingState()
                 readings == null || readings.points.size < 2 -> EmptyState("표시할 데이터가 없습니다")
                 else -> {
                     val points = readings.points.mapNotNull { point ->

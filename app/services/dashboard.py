@@ -172,6 +172,7 @@ class DashboardService:
                   FROM sensor_reading r
                   JOIN sensor s ON s.id = r.sensor_id
                  WHERE s.site_id = ? AND s.scope = 'external' AND r.measured_at >= ? {end_clause}
+                   AND r.{sensor_repo.IS_NUMBER}
                 """,
                 params,
             )
@@ -209,37 +210,41 @@ class DashboardService:
             "devices": len(device_repo.list_devices(self.db, site_id)),
         }
 
-    def health(self, site_id: int = 1, stale_after_sec: int = 300) -> dict[str, Any]:
-        """센서 수신 지연 여부로 시스템 상태를 판단한다."""
+    def health(self, site_id: int = 1) -> dict[str, Any]:
+        """센서 수신 지연 여부로 시스템 상태를 판단한다. 센서가 하나라도 끊기면 정상이 아니다."""
         latest = sensor_repo.latest_values(self.db, site_id)
         timestamps = [row["measured_at"] for row in latest if row.get("measured_at")]
         newest = max(timestamps) if timestamps else None
         state, label = "normal", "정상"
+        stale_sensors = [row["name"] for row in latest]
         if newest is None:
             state, label = "unknown", "데이터없음"
         else:
-            from ..timeutil import parse_iso  # 지연 import (순환 방지)
-
-            parsed = parse_iso(newest)
-            if parsed and (utcnow() - parsed).total_seconds() > stale_after_sec:
+            now = utcnow()
+            stale_sensors = [
+                row["name"]
+                for row in latest
+                if row["value"] is None or not sensor_repo.is_fresh(row["measured_at"], now)
+            ]
+            if stale_sensors:
                 state, label = "stale", "수신지연"
         return {
             "state": state,
             "label": label,
             "last_reading_at": newest,
+            "stale_sensors": stale_sensors,
             "server_label": "정상",
             "unacknowledged_alarms": alarm_repo.count_unacknowledged(self.db, site_id),
         }
 
     # -- 전체 페이로드 ------------------------------------------------
-    def snapshot(self, site_id: int = 1, username: str | None = None) -> dict[str, Any]:
+    def snapshot(self, site_id: int = 1, user: dict[str, Any] | None = None) -> dict[str, Any]:
         site = site_repo.get_site(self.db, site_id)
         if site is None:
             raise LookupError(f"사업장을 찾을 수 없습니다: id={site_id}")
         tz_name = site["timezone"]
         now_local = local_now(tz_name)
 
-        user = site_repo.get_user(self.db, username) if username else None
         alarms = alarm_repo.list_alarms(self.db, site_id, limit=20)
         today_start = to_iso(now_local.replace(hour=0, minute=0, second=0, microsecond=0))
 
@@ -253,7 +258,7 @@ class DashboardService:
                 "timezone": tz_name,
                 "houses": site_repo.list_houses(self.db, site_id),
             },
-            "user": {"username": user["username"], "display_name": user["display_name"]} if user else None,
+            "user": {key: user[key] for key in ("username", "display_name", "role")} if user else None,
             "status": self.health(site_id),
             "weather": self.weather(site_id, tz_name),
             "notices": notice_repo.list_notices(self.db, site_id, limit=8),

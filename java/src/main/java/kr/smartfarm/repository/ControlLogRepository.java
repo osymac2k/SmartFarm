@@ -71,6 +71,29 @@ public class ControlLogRepository extends JdbcSupport {
                 createdAt);
     }
 
+    /** since 이후로 이 장비가 같은 실패만 되풀이하고 있는지. 재시도할 때마다 이력을 남기지 않기 위해 쓴다. */
+    public boolean isRepeatedFailure(
+            long deviceId, ControlAction action, ControlSource source, String message, String sinceIso, String nowIso) {
+        return !jdbc.queryForList(
+                        """
+                        SELECT 1 FROM control_log f
+                         WHERE f.created_at BETWEEN ? AND ?
+                           AND f.device_id = ? AND f.action = ? AND f.source = ? AND f.message = ? AND f.result = 'failed'
+                           AND NOT EXISTS (SELECT 1 FROM control_log l
+                                            WHERE l.created_at >= f.created_at AND l.device_id = f.device_id
+                                              AND l.id > f.id AND l.result <> 'failed')
+                         LIMIT 1
+                        """,
+                        Integer.class,
+                        sinceIso,
+                        nowIso,
+                        deviceId,
+                        action.code(),
+                        source.code(),
+                        message)
+                .isEmpty();
+    }
+
     public List<ControlLogEntry> findRecent(long siteId, int limit, String sinceIso, Long deviceId) {
         StringBuilder sql = new StringBuilder(LOG_SELECT).append(" WHERE h.site_id = ?");
         List<Object> params = new java.util.ArrayList<>();

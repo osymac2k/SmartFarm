@@ -31,10 +31,13 @@ public final class Weekdays {
         return days;
     }
 
+    /** 잘못 저장된 값이 있어도 목록은 보여야 하므로 해석할 수 없으면 원문을 돌려준다. */
     public static String label(String daysOfWeek) {
-        Set<DayOfWeek> days = parse(daysOfWeek);
-        if (days.isEmpty()) {
-            return "";
+        Set<DayOfWeek> days;
+        try {
+            days = parse(daysOfWeek);
+        } catch (NumberFormatException e) {
+            return daysOfWeek;
         }
         return days.stream().map(day -> LABELS[day.getValue() - 1]).collect(Collectors.joining(","));
     }

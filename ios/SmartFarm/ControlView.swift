@@ -5,6 +5,7 @@ import SmartFarmKit
 #endif
 
 /// 제어 - 장비 수동 제어, 자동/일정 제어 사용여부.
+@MainActor
 struct ControlView: View {
     @Environment(AppModel.self) private var model
     @State private var tab: Tab = .devices
@@ -65,17 +66,17 @@ struct ControlView: View {
                         }
                         Spacer(minLength: 0)
 
-                        if model.isBusy(device.id) {
+                        if model.isBusy(.device(device.id)) {
                             ProgressView()
                         } else {
                             HStack(spacing: 6) {
                                 Button(device.isOpenClose ? "열림" : "켜기") {
-                                    model.controlDevice(device, action: device.isOpenClose ? "open" : "on")
+                                    model.controlDevice(device, action: device.activateAction, on: data.server)
                                 }
                                 Button(device.isOpenClose ? "닫힘" : "끄기") {
-                                    model.controlDevice(device, action: device.isOpenClose ? "close" : "off")
+                                    model.controlDevice(device, action: device.deactivateAction, on: data.server)
                                 }
-                                Button("전환") { model.toggleDevice(device) }
+                                Button("전환") { model.toggleDevice(device, on: data.server) }
                             }
                             .buttonStyle(.bordered)
                             .font(.system(size: 12))
@@ -99,9 +100,9 @@ struct ControlView: View {
                     actionLabel: rule.actionLabel,
                     action: rule.action,
                     enabled: rule.enabled,
-                    busy: model.isBusy(rule.id)
+                    busy: model.isBusy(.automation(rule.id))
                 ) { enabled in
-                    model.setAutomationEnabled(rule, enabled: enabled)
+                    model.setAutomationEnabled(rule, enabled: enabled, on: data.server)
                 }
             }
         }
@@ -121,9 +122,9 @@ struct ControlView: View {
                     actionLabel: schedule.actionLabel,
                     action: schedule.action,
                     enabled: schedule.enabled,
-                    busy: model.isBusy(schedule.id)
+                    busy: model.isBusy(.schedule(schedule.id))
                 ) { enabled in
-                    model.setScheduleEnabled(schedule, enabled: enabled)
+                    model.setScheduleEnabled(schedule, enabled: enabled, on: data.server)
                 }
             }
         }

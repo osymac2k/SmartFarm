@@ -18,6 +18,8 @@ def db(tmp_path) -> Database:
     database = Database(tmp_path / "test.db")
     database.init_schema()
     database.load_seed()
+    # 시드 일정이 '방금 등록된 것'으로 취급되지 않도록 과거에 등록된 상태로 만든다
+    database.execute("UPDATE schedule_rule SET created_at = '2020-01-01T00:00:00Z'")
     set_db(database)
     return database
 
@@ -38,11 +40,25 @@ def reading(db):
 
 
 @pytest.fixture()
-def client(db):
+def anonymous(db):
+    """로그인하지 않은 클라이언트."""
     from fastapi.testclient import TestClient
+
+    from app import auth
 
     from app.main import create_app
 
     app = create_app(db, simulate=False, autostart=False)
+    auth.throttle = auth.LoginThrottle()
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture()
+def client(anonymous):
+    """관리자로 로그인한 클라이언트."""
+    token = anonymous.post(
+        "/api/auth/login", json={"username": "evk0402", "password": "smartfarm"}
+    ).json()["token"]
+    anonymous.headers["Authorization"] = f"Bearer {token}"
+    return anonymous

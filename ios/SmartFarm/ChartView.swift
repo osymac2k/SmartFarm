@@ -5,88 +5,87 @@ import SwiftUI
 import SmartFarmKit
 #endif
 
-/// 센서 데이터 차트.
+/// 센서 데이터 차트. 고른 센서와 조회 결과는 서버가 바뀔 때 함께 지워야 해서 AppModel 에 둔다.
+@MainActor
 struct ChartView: View {
     @Environment(AppModel.self) private var model
-
-    @State private var selectedSensorID: Int?
-    @State private var range: String = "24h"
-    @State private var readings: Readings?
-    @State private var errorText: String?
-    @State private var isLoading = false
 
     private static let ranges: [(key: String, label: String)] = [
         ("6h", "6시간"), ("12h", "12시간"), ("24h", "24시간"), ("7d", "7일"),
     ]
 
-    private var sensors: [Sensor] { model.dashboard?.sensors.all ?? [] }
+    private var range: Binding<String> {
+        Binding(
+            get: { model.chartRequest.range },
+            set: { model.selectChart(sensorID: model.chartRequest.sensorID, range: $0) }
+        )
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                SectionCard(title: "센서 선택") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(sensors) { sensor in
-                                Button {
-                                    selectedSensorID = sensor.sensorId
-                                } label: {
-                                    Text(sensor.qualifiedName)
-                                        .font(.system(size: 12))
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 7)
-                                        .background(
-                                            selectedSensorID == sensor.sensorId
-                                                ? Color.farmBlue.opacity(0.20) : Color.farmElevated,
-                                            in: RoundedRectangle(cornerRadius: 8)
-                                        )
-                                        .foregroundStyle(
-                                            selectedSensorID == sensor.sensorId ? Color.farmBlue : Color.farmTextDim
-                                        )
+        DashboardStateView { data in
+            ScrollView {
+                VStack(spacing: 12) {
+                    SectionCard(title: "센서 선택") {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(data.sensors.all) { sensor in
+                                    sensorButton(sensor)
                                 }
-                                .buttonStyle(.plain)
                             }
                         }
                     }
-                }
 
-                SectionCard(title: "조회 구간") {
-                    Picker("", selection: $range) {
-                        ForEach(Self.ranges, id: \.key) { item in
-                            Text(item.label).tag(item.key)
+                    SectionCard(title: "조회 구간") {
+                        Picker("", selection: range) {
+                            ForEach(Self.ranges, id: \.key) { item in
+                                Text(item.label).tag(item.key)
+                            }
                         }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
-                }
 
-                SectionCard(
-                    title: readings?.sensor.name ?? "센서 데이터",
-                    subtitle: readings?.sensor.unit
-                ) {
-                    chartBody
+                    SectionCard(
+                        title: model.readings?.sensor.name ?? "센서 데이터",
+                        subtitle: model.readings?.sensor.unit
+                    ) {
+                        chartBody
+                    }
                 }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 16)
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 16)
+            .onAppear { model.isChartVisible = true }
+            .onDisappear { model.isChartVisible = false }
+            .task(id: model.chartRequest) {
+                await model.loadChart()
+            }
         }
-        .task(id: ChartRequest(sensorID: selectedSensorID, range: range)) {
-            await load()
+    }
+
+    private func sensorButton(_ sensor: Sensor) -> some View {
+        let selected = model.chartRequest.sensorID == sensor.sensorId
+        return Button {
+            model.selectChart(sensorID: sensor.sensorId, range: model.chartRequest.range)
+        } label: {
+            Text(sensor.qualifiedName)
+                .font(.system(size: 12))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(
+                    selected ? Color.farmBlue.opacity(0.20) : Color.farmElevated,
+                    in: RoundedRectangle(cornerRadius: 8)
+                )
+                .foregroundStyle(selected ? Color.farmBlue : Color.farmTextDim)
         }
-        .onChange(of: sensors.map(\.sensorId)) { _, ids in
-            if selectedSensorID == nil { selectedSensorID = ids.first }
-        }
-        .onAppear {
-            if selectedSensorID == nil { selectedSensorID = sensors.first?.sensorId }
-        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
     private var chartBody: some View {
-        if let errorText {
-            WarningBanner(message: errorText, isError: true)
-        } else if isLoading && readings == nil {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 32)
-        } else if let readings, readings.points.count >= 2 {
+        if let error = model.chartError {
+            WarningBanner(message: error, isError: true)
+        }
+        if let readings = model.readings, readings.points.count >= 2 {
             let points = readings.points.compactMap { point -> (date: Date, value: Double)? in
                 guard let value = point.value, let date = Formats.date(from: point.measuredAt) else { return nil }
                 return (date, value)
@@ -120,8 +119,10 @@ struct ChartView: View {
                 Spacer()
                 statText("표본", readings.stats.samples, "건")
             }
-        } else {
+        } else if model.readings != nil || model.chartRequest.sensorID == nil {
             EmptyStateView(text: "표시할 데이터가 없습니다")
+        } else if model.chartError == nil {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 32)
         }
     }
 
@@ -133,24 +134,4 @@ struct ChartView: View {
                 .foregroundStyle(Color.farmTextDim)
         }
     }
-
-    private func load() async {
-        guard let sensorID = selectedSensorID else { return }
-        isLoading = true
-        errorText = nil
-        do {
-            readings = try await model.readings(sensorID: sensorID, range: range)
-        } catch is CancellationError {
-            return  // 센서·구간을 바꿔 새 조회가 시작됐다.
-        } catch {
-            errorText = (error as? APIError)?.message ?? error.localizedDescription
-        }
-        isLoading = false
-    }
-}
-
-/// `.task(id:)` 용 요청 키.
-private struct ChartRequest: Equatable {
-    let sensorID: Int?
-    let range: String
 }

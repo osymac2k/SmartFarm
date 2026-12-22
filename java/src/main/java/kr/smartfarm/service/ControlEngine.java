@@ -7,7 +7,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import kr.smartfarm.config.SmartFarmProperties;
 import kr.smartfarm.repository.SensorRepository;
 import kr.smartfarm.util.TimeUtil;
@@ -24,9 +26,10 @@ import org.springframework.stereotype.Service;
  * <ol>
  *   <li>센서/기상 수집(시뮬레이터 또는 실제 설비 드라이버)</li>
  *   <li>임계치 평가 → 알람 생성</li>
- *   <li>자동 제어 규칙 평가 → 장비 제어</li>
- *   <li>일정 제어 도래 확인 → 장비 제어</li>
- *   <li>보관기간이 지난 계측값 정리(하루 1회)</li>
+ *   <li>자동 제어 조건 평가</li>
+ *   <li>도래한 일정 제어 실행(닫힘 조건이 충족된 장비는 열지 않는다)</li>
+ *   <li>새로 충족된 자동 제어 규칙 실행</li>
+ *   <li>보관기간이 지난 계측값 정리(기동 직후와 하루 1회)</li>
  * </ol>
  */
 @Service
@@ -41,9 +44,13 @@ public class ControlEngine {
     private final AutomationEngine automationEngine;
     private final ScheduleEngine scheduleEngine;
     private final SensorRepository sensors;
+    private final SiteClock siteClock;
     private final Clock clock;
 
+    private final Object tickLock = new Object();
+
     private ScheduledExecutorService executor;
+    private volatile ScheduledFuture<?> loop;
     private Instant lastPurge;
     private volatile String lastTickAt;
 
@@ -55,6 +62,7 @@ public class ControlEngine {
             AutomationEngine automationEngine,
             ScheduleEngine scheduleEngine,
             SensorRepository sensors,
+            SiteClock siteClock,
             Clock clock) {
         this.properties = properties;
         this.sensorSimulator = sensorSimulator;
@@ -63,42 +71,75 @@ public class ControlEngine {
         this.automationEngine = automationEngine;
         this.scheduleEngine = scheduleEngine;
         this.sensors = sensors;
+        this.siteClock = siteClock;
         this.clock = clock;
-        this.lastPurge = TimeUtil.nowUtc(clock);
     }
 
-    /** 1 tick 실행. */
+    /** 1 tick 실행. 주기 실행과 '즉시 실행'이 겹쳐 같은 제어가 두 번 나가지 않게 한다. */
     public TickResult tick() {
-        String nowIso = TimeUtil.toIso(TimeUtil.nowUtc(clock));
-        int readings = 0;
-        if (properties.isSimulatorEnabled()) {
-            readings = sensorSimulator.tick(null);
-            weatherSimulator.tick(sensorSimulator.isRaining());
-        }
+        return tick(null);
+    }
 
-        List<AlarmService.RaisedAlarm> raised = alarmService.runOnce(nowIso);
-        List<AutomationEngine.FiredRule> fired = automationEngine.runOnce(nowIso);
-        List<ScheduleEngine.ExecutedSchedule> executed = scheduleEngine.runOnce(null);
+    /** now 를 기준 시각으로 1 tick 실행한다. null 이면 현재 시각. */
+    public TickResult tick(Instant now) {
+        synchronized (tickLock) {
+            return runTick(now != null ? now : TimeUtil.nowUtc(clock));
+        }
+    }
+
+    private TickResult runTick(Instant now) {
+        String nowIso = TimeUtil.toIso(now);
+        int readings = step("센서 수집", 0, this::simulate);
+        List<AlarmService.RaisedAlarm> raised = step("알람", List.of(), () -> alarmService.runOnce(nowIso));
+        step("자동 제어 조건", null, () -> {
+            automationEngine.observe(nowIso);
+            return null;
+        });
+        List<ScheduleEngine.ExecutedSchedule> executed =
+                step("일정 제어", List.of(), () -> scheduleEngine.runOnce(now.atZone(siteClock.zone())));
+        List<AutomationEngine.FiredRule> fired =
+                step("자동 제어", List.of(), () -> automationEngine.act(nowIso));
 
         int purged = 0;
-        if (Duration.between(lastPurge, TimeUtil.nowUtc(clock)).toHours() >= 24) {
-            purged = purge();
-            lastPurge = TimeUtil.nowUtc(clock);
+        if (lastPurge == null || Duration.between(lastPurge, now).compareTo(Duration.ofHours(24)) > 0) {
+            purged = step("계측값 정리", 0, () -> purge(now));
+            lastPurge = now;
         }
 
         lastTickAt = nowIso;
         return new TickResult(nowIso, readings, raised, fired, executed, purged);
     }
 
+    private int simulate() {
+        if (!properties.isSimulatorEnabled()) {
+            return 0;
+        }
+        int readings = sensorSimulator.tick(null);
+        weatherSimulator.tick(sensorSimulator.isRaining());
+        return readings;
+    }
+
+    /** 한 단계가 실패해도 나머지는 실행한다. 알람 오류 때문에 장비를 끄지 못하면 안 된다. */
+    private static <T> T step(String name, T fallback, Supplier<T> run) {
+        try {
+            return run.get();
+        } catch (Throwable e) {
+            log.error("{} 처리 실패", name, e);
+            return fallback;
+        }
+    }
+
     public int purge() {
-        String cutoff = TimeUtil.toIso(
-                TimeUtil.nowUtc(clock).minus(Duration.ofDays(properties.getReadingRetentionDays())));
-        return sensors.purgeBefore(cutoff);
+        return purge(TimeUtil.nowUtc(clock));
+    }
+
+    private int purge(Instant now) {
+        return sensors.purgeBefore(TimeUtil.toIso(now.minus(Duration.ofDays(properties.getReadingRetentionDays()))));
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public synchronized void startOnReady() {
-        if (!properties.isEngineEnabled() || executor != null) {
+        if (!properties.isEngineEnabled() || !properties.isEngineAutostart() || executor != null) {
             return;
         }
         safeTick(); // 기동 직후 1회 수집하여 화면이 비지 않도록 한다
@@ -107,7 +148,7 @@ public class ControlEngine {
             thread.setDaemon(true);
             return thread;
         });
-        executor.scheduleWithFixedDelay(
+        loop = executor.scheduleWithFixedDelay(
                 this::safeTick, properties.getTickSeconds(), properties.getTickSeconds(), TimeUnit.SECONDS);
         log.info(
                 "제어 엔진 시작 (tick={}s, simulator={})",
@@ -120,13 +161,19 @@ public class ControlEngine {
         if (executor == null) {
             return;
         }
-        executor.shutdownNow();
+        // 장비를 제어하는 도중에 끊기지 않도록 진행 중인 tick 이 끝나기를 기다린다
+        executor.shutdown();
+        try {
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         executor = null;
         log.info("제어 엔진 종료");
     }
 
     public boolean isRunning() {
-        return executor != null && !executor.isShutdown();
+        return loop != null && !loop.isDone();
     }
 
     public String getLastTickAt() {
@@ -139,12 +186,16 @@ public class ControlEngine {
             TickResult result = tick();
             if (!result.automation().isEmpty() || !result.schedule().isEmpty()) {
                 log.info(
-                        "자동제어 {}건 / 일정제어 {}건 실행",
+                        "자동제어 {}건 / 일정제어 {}건 처리",
                         result.automation().size(),
                         result.schedule().size());
             }
-        } catch (Exception e) {
-            log.error("제어 엔진 tick 실패", e);
+        } catch (Throwable e) { // 메모리 부족 같은 Error 도 빠져나가면 주기 실행이 영구히 취소된다
+            try {
+                log.error("제어 엔진 tick 실패", e);
+            } catch (Throwable ignored) {
+                // 기록할 메모리조차 없어도 다음 주기는 실행한다
+            }
         }
     }
 

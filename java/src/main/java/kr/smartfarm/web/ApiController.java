@@ -1,15 +1,22 @@
 package kr.smartfarm.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import kr.smartfarm.config.SmartFarmProperties;
 import kr.smartfarm.domain.ControlSource;
 import kr.smartfarm.domain.Records.Alarm;
+import kr.smartfarm.domain.Records.NewCondition;
 import kr.smartfarm.domain.Records.Sensor;
+import kr.smartfarm.domain.Records.SessionUser;
 import kr.smartfarm.repository.AlarmRepository;
 import kr.smartfarm.repository.AutomationRepository;
 import kr.smartfarm.repository.ControlLogRepository;
@@ -18,12 +25,14 @@ import kr.smartfarm.repository.NoticeRepository;
 import kr.smartfarm.repository.ScheduleRepository;
 import kr.smartfarm.repository.SensorRepository;
 import kr.smartfarm.repository.SiteRepository;
+import kr.smartfarm.service.AuthService;
 import kr.smartfarm.service.ControlEngine;
 import kr.smartfarm.service.ControlResult;
 import kr.smartfarm.service.ControlService;
 import kr.smartfarm.service.DashboardService;
 import kr.smartfarm.service.NotFoundException;
-import kr.smartfarm.util.PasswordHasher;
+import kr.smartfarm.service.RuleValidator;
+import kr.smartfarm.service.SiteClock;
 import kr.smartfarm.util.TimeUtil;
 import kr.smartfarm.web.Requests.AutomationRequest;
 import kr.smartfarm.web.Requests.ConditionRequest;
@@ -33,23 +42,27 @@ import kr.smartfarm.web.Requests.LoginRequest;
 import kr.smartfarm.web.Requests.NoticeRequest;
 import kr.smartfarm.web.Requests.ScheduleRequest;
 import kr.smartfarm.web.Views.DashboardView;
+import kr.smartfarm.web.Views.LoginView;
 import kr.smartfarm.web.Views.ReadingsView;
 import kr.smartfarm.web.Views.SensorMetaView;
 import kr.smartfarm.web.Views.SensorsView;
 import kr.smartfarm.web.Views.StatusView;
 import kr.smartfarm.web.Views.WeatherView;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /** REST API. */
 @RestController
@@ -59,6 +72,9 @@ public class ApiController {
     private final DashboardService dashboard;
     private final ControlService control;
     private final ControlEngine engine;
+    private final RuleValidator ruleValidator;
+    private final AuthService auth;
+    private final SiteClock siteClock;
     private final SiteRepository sites;
     private final SensorRepository sensors;
     private final DeviceRepository devices;
@@ -74,6 +90,9 @@ public class ApiController {
             DashboardService dashboard,
             ControlService control,
             ControlEngine engine,
+            RuleValidator ruleValidator,
+            AuthService auth,
+            SiteClock siteClock,
             SiteRepository sites,
             SensorRepository sensors,
             DeviceRepository devices,
@@ -87,6 +106,9 @@ public class ApiController {
         this.dashboard = dashboard;
         this.control = control;
         this.engine = engine;
+        this.ruleValidator = ruleValidator;
+        this.auth = auth;
+        this.siteClock = siteClock;
         this.sites = sites;
         this.sensors = sensors;
         this.devices = devices;
@@ -109,14 +131,16 @@ public class ApiController {
         body.put("state", status.state());
         body.put("label", status.label());
         body.put("last_reading_at", status.lastReadingAt());
+        body.put("stale_sensors", status.staleSensors());
         body.put("server_label", status.serverLabel());
         body.put("unacknowledged_alarms", status.unacknowledgedAlarms());
         return body;
     }
 
     @GetMapping("/dashboard")
-    public DashboardView dashboard(@RequestParam(required = false) String username) {
-        return dashboard.snapshot(username);
+    public DashboardView dashboard(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return dashboard.snapshot(auth.findUser(authorization).orElse(null));
     }
 
     @GetMapping("/sites")
@@ -137,11 +161,13 @@ public class ApiController {
 
     @GetMapping("/sensors/{sensorId}/readings")
     public ReadingsView readings(
-            @PathVariable long sensorId, @RequestParam(name = "range", defaultValue = "24h") String range) {
+            @PathVariable long sensorId,
+            @RequestParam(defaultValue = "24h")
+                    @Pattern(regexp = "6h|12h|24h|7d", message = "6h, 12h, 24h, 7d 중 하나여야 합니다.")
+                    String range) {
         Sensor sensor = sensors.findById(sensorId)
                 .orElseThrow(() -> new NotFoundException("센서를 찾을 수 없습니다."));
-        String rangeKey = List.of("6h", "12h", "24h", "7d").contains(range) ? range : "24h";
-        Instant start = TimeUtil.rangeStart(rangeKey, TimeUtil.nowUtc(clock));
+        Instant start = TimeUtil.rangeStart(range, TimeUtil.nowUtc(clock));
         String startIso = TimeUtil.toIso(start);
 
         return new ReadingsView(
@@ -155,15 +181,15 @@ public class ApiController {
                         sensor.valueKind(),
                         sensor.houseName(),
                         sensor.type().icon()),
-                rangeKey,
+                range,
                 startIso,
                 sensors.statsSince(sensorId, startIso),
-                sensors.findDownsampled(sensorId, startIso, TimeUtil.bucketMinutes(rangeKey)));
+                sensors.findDownsampled(sensorId, startIso, TimeUtil.bucketMinutes(range)));
     }
 
     // ---------------------------------------------------------------- 장비 제어
     @GetMapping("/devices")
-    public Map<String, Object> devices(@RequestParam(defaultValue = "false") boolean quickOnly) {
+    public Map<String, Object> devices(@RequestParam(name = "quick_only", defaultValue = "false") boolean quickOnly) {
         return Map.of(
                 "items",
                 devices.findAll(properties.getSiteId(), quickOnly).stream()
@@ -172,14 +198,25 @@ public class ApiController {
     }
 
     @PostMapping("/devices/{deviceId}/control")
-    public ControlResult control(@PathVariable long deviceId, @Valid @RequestBody ControlRequest request) {
+    public ControlResult control(
+            @PathVariable long deviceId,
+            @Valid @RequestBody ControlRequest request,
+            @RequestAttribute(AuthInterceptor.USER) SessionUser user) {
         return control.execute(
-                deviceId, request.action(), ControlSource.MANUAL, request.actor(), null, request.force(), null);
+                deviceId,
+                request.action(),
+                ControlSource.MANUAL,
+                user.username(),
+                null,
+                request.forceOrDefault(),
+                null,
+                null);
     }
 
     @PostMapping("/devices/{deviceId}/toggle")
-    public ControlResult toggle(@PathVariable long deviceId, @RequestParam(required = false) String actor) {
-        return control.toggle(deviceId, actor);
+    public ControlResult toggle(
+            @PathVariable long deviceId, @RequestAttribute(AuthInterceptor.USER) SessionUser user) {
+        return control.toggle(deviceId, user.username());
     }
 
     // ---------------------------------------------------------------- 자동 제어
@@ -195,9 +232,14 @@ public class ApiController {
     @PostMapping("/automations")
     @ResponseStatus(HttpStatus.CREATED)
     public Views.AutomationView createAutomation(@Valid @RequestBody AutomationRequest request) {
-        devices.findById(request.deviceId())
-                .orElseThrow(() -> new kr.smartfarm.service.ControlException("장비를 찾을 수 없습니다."));
+        ruleValidator.checkAutomation(request);
 
+        List<NewCondition> conditions = new ArrayList<>();
+        for (ConditionRequest condition : request.conditions()) {
+            int seq = condition.seq() == null || condition.seq() == 0 ? conditions.size() + 1 : condition.seq();
+            conditions.add(new NewCondition(
+                    condition.sensorId(), condition.operator(), condition.valueNum(), condition.valueText(), seq));
+        }
         long ruleId = automations.createRule(
                 request.houseId(),
                 request.deviceId(),
@@ -206,22 +248,8 @@ public class ApiController {
                 request.logicOpOrDefault(),
                 request.cooldownOrDefault(),
                 request.enabledOrDefault(),
-                request.sortOrderOrDefault());
-
-        int index = 1;
-        for (ConditionRequest condition : request.conditions()) {
-            sensors.findById(condition.sensorId())
-                    .orElseThrow(() -> new kr.smartfarm.service.ControlException(
-                            "센서를 찾을 수 없습니다: " + condition.sensorId()));
-            automations.addCondition(
-                    ruleId,
-                    condition.sensorId(),
-                    condition.operator(),
-                    condition.valueNum(),
-                    condition.valueText(),
-                    condition.seq() == null ? index : condition.seq());
-            index++;
-        }
+                request.sortOrderOrDefault(),
+                conditions);
         return automations.findById(ruleId)
                 .map(DashboardService::toView)
                 .orElseThrow(() -> new NotFoundException("자동 제어 규칙을 찾을 수 없습니다."));
@@ -245,7 +273,7 @@ public class ApiController {
     // ---------------------------------------------------------------- 일정 제어
     @GetMapping("/schedules")
     public Map<String, Object> schedules() {
-        var now = dashboard.localNow();
+        var now = siteClock.now();
         return Map.of(
                 "items",
                 schedules.findAll(properties.getSiteId(), false).stream()
@@ -256,15 +284,7 @@ public class ApiController {
     @PostMapping("/schedules")
     @ResponseStatus(HttpStatus.CREATED)
     public Views.ScheduleView createSchedule(@Valid @RequestBody ScheduleRequest request) {
-        devices.findById(request.deviceId())
-                .orElseThrow(() -> new kr.smartfarm.service.ControlException("장비를 찾을 수 없습니다."));
-        if (request.typeOrDefault() == kr.smartfarm.domain.ScheduleType.WEEKLY
-                && (request.daysOfWeek() == null || request.daysOfWeek().isBlank())) {
-            throw new kr.smartfarm.service.ControlException("요일 일정은 days_of_week 가 필요합니다.");
-        }
-        if (request.typeOrDefault() == kr.smartfarm.domain.ScheduleType.ONCE && request.runDate() == null) {
-            throw new kr.smartfarm.service.ControlException("1회 일정은 run_date 가 필요합니다.");
-        }
+        ruleValidator.checkSchedule(request);
 
         long scheduleId = schedules.create(
                 request.houseId(),
@@ -280,7 +300,7 @@ public class ApiController {
                 request.sortOrderOrDefault());
 
         return schedules.findById(scheduleId)
-                .map(schedule -> DashboardService.toView(schedule, dashboard.localNow()))
+                .map(schedule -> DashboardService.toView(schedule, siteClock.now()))
                 .orElseThrow(() -> new NotFoundException("일정 제어를 찾을 수 없습니다."));
     }
 
@@ -288,7 +308,7 @@ public class ApiController {
     public Map<String, Object> setScheduleEnabled(
             @PathVariable long scheduleId, @Valid @RequestBody EnabledRequest request) {
         schedules.findById(scheduleId).orElseThrow(() -> new NotFoundException("일정 제어를 찾을 수 없습니다."));
-        schedules.setEnabled(scheduleId, request.enabled());
+        schedules.setEnabled(scheduleId, request.enabled(), TimeUtil.toIso(TimeUtil.nowUtc(clock)));
         return Map.of("id", scheduleId, "enabled", request.enabled());
     }
 
@@ -302,10 +322,10 @@ public class ApiController {
     // ---------------------------------------------------------------- 알람 / 로그 / 공지 / 기상
     @GetMapping("/alarms")
     public Map<String, Object> alarms(
-            @RequestParam(defaultValue = "20") int limit,
-            @RequestParam(defaultValue = "false") boolean unacknowledgedOnly) {
+            @RequestParam(defaultValue = "20") @Min(1) @Max(200) int limit,
+            @RequestParam(name = "unacknowledged_only", defaultValue = "false") boolean unacknowledgedOnly) {
         long siteId = properties.getSiteId();
-        List<Alarm> rows = alarms.findAlarms(siteId, Math.clamp(limit, 1, 200), unacknowledgedOnly);
+        List<Alarm> rows = alarms.findAlarms(siteId, limit, unacknowledgedOnly);
         return Map.of(
                 "items", rows.stream().map(DashboardService::toView).toList(),
                 "unacknowledged", alarms.countUnacknowledged(siteId));
@@ -325,10 +345,11 @@ public class ApiController {
 
     @GetMapping("/logs")
     public Map<String, Object> logs(
-            @RequestParam(defaultValue = "50") int limit, @RequestParam(required = false) Long deviceId) {
+            @RequestParam(defaultValue = "50") @Min(1) @Max(500) int limit,
+            @RequestParam(name = "device_id", required = false) Long deviceId) {
         return Map.of(
                 "items",
-                logs.findRecent(properties.getSiteId(), Math.clamp(limit, 1, 500), null, deviceId).stream()
+                logs.findRecent(properties.getSiteId(), limit, null, deviceId).stream()
                         .map(DashboardService::toView)
                         .toList());
     }
@@ -360,6 +381,11 @@ public class ApiController {
     @GetMapping("/engine/status")
     public Map<String, Object> engineStatus() {
         Map<String, Object> body = new LinkedHashMap<>();
+        if (!properties.isEngineEnabled()) {
+            body.put("running", false);
+            body.put("last_tick_at", null);
+            return body;
+        }
         body.put("running", engine.isRunning());
         body.put("last_tick_at", engine.getLastTickAt());
         body.put("tick_seconds", properties.getTickSeconds());
@@ -369,18 +395,25 @@ public class ApiController {
 
     @PostMapping("/engine/tick")
     public ControlEngine.TickResult engineTick() {
+        if (!properties.isEngineEnabled()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "제어 엔진이 비활성 상태입니다.");
+        }
         return engine.tick();
     }
 
     @PostMapping("/auth/login")
-    public ResponseEntity<Map<String, Object>> login(@Valid @RequestBody LoginRequest request) {
-        return sites.findUser(request.username())
-                .filter(user -> PasswordHasher.verify(request.password(), user.passwordHash()))
-                .<ResponseEntity<Map<String, Object>>>map(user -> ResponseEntity.ok(Map.of(
-                        "username", user.username(),
-                        "display_name", user.displayName(),
-                        "role", user.role())))
-                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                        .body(Map.of("detail", "아이디 또는 비밀번호가 올바르지 않습니다.")));
+    public LoginView login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        return auth.login(request.username(), request.password(), http.getRemoteAddr());
+    }
+
+    @PostMapping("/auth/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        auth.logout(authorization);
+    }
+
+    @GetMapping("/auth/me")
+    public SessionUser me(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return auth.requireUser(authorization);
     }
 }

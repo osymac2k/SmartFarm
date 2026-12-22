@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.security import HTTPAuthorizationCredentials
 
+from . import auth
+from .auth import optional_user, require_operator
 from .db import Database, get_db
 from .domain import SENSOR_TYPE_ICONS
 from .models import (
@@ -24,10 +27,10 @@ from .repositories import notices as notice_repo
 from .repositories import schedules as schedule_repo
 from .repositories import sensors as sensor_repo
 from .repositories import sites as site_repo
-from .security import verify_password
 from .services.automation import condition_text
 from .services.control import ControlError, ControlService
 from .services.dashboard import DashboardService
+from .services.rules import check_automation, check_schedule
 from .services.scheduler import decorate as decorate_schedule
 from .timeutil import range_start, to_iso, utcnow_iso
 
@@ -36,8 +39,10 @@ router = APIRouter(prefix="/api", tags=["smartfarm"])
 BUCKET_MINUTES = {"6h": 5, "12h": 10, "24h": 15, "7d": 60}
 
 
-def db_dep() -> Database:
-    return get_db()
+db_dep = get_db
+
+# 상태를 바꾸는 요청은 모두 이 라우터에 등록한다. 여기에 두면 로그인 검사를 빠뜨릴 수 없다.
+control_router = APIRouter(prefix="/api", tags=["control"], dependencies=[Depends(require_operator)])
 
 
 def engine_dep() -> Any:
@@ -59,10 +64,10 @@ def health(db: Database = Depends(db_dep), site_id: int = 1) -> dict[str, Any]:
 def dashboard(
     db: Database = Depends(db_dep),
     site_id: int = 1,
-    username: str | None = None,
+    user: dict[str, Any] | None = Depends(optional_user),
 ) -> dict[str, Any]:
     try:
-        return DashboardService(db).snapshot(site_id, username=username)
+        return DashboardService(db).snapshot(site_id, user=user)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -125,29 +130,30 @@ def devices(db: Database = Depends(db_dep), site_id: int = 1, quick_only: bool =
     return {"items": device_repo.list_devices(db, site_id, quick_only=quick_only)}
 
 
-@router.post("/devices/{device_id}/control")
+@control_router.post("/devices/{device_id}/control")
 def control_device(
     device_id: int,
     payload: ControlRequest,
     db: Database = Depends(db_dep),
+    user: dict[str, Any] = Depends(require_operator),
 ) -> dict[str, Any]:
     try:
         result = ControlService(db).execute(
-            device_id, payload.action, source="manual", actor=payload.actor, force=payload.force
+            device_id, payload.action, source="manual", actor=user["username"], force=payload.force
         )
     except ControlError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return result.to_dict()
 
 
-@router.post("/devices/{device_id}/toggle")
+@control_router.post("/devices/{device_id}/toggle")
 def toggle_device(
     device_id: int,
-    actor: str | None = None,
     db: Database = Depends(db_dep),
+    user: dict[str, Any] = Depends(require_operator),
 ) -> dict[str, Any]:
     try:
-        return ControlService(db).toggle(device_id, actor=actor).to_dict()
+        return ControlService(db).toggle(device_id, actor=user["username"]).to_dict()
     except ControlError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -165,10 +171,12 @@ def automations(db: Database = Depends(db_dep), site_id: int = 1) -> dict[str, A
     return {"items": items}
 
 
-@router.post("/automations", status_code=201)
+@control_router.post("/automations", status_code=201)
 def create_automation(payload: AutomationCreate, db: Database = Depends(db_dep)) -> dict[str, Any]:
-    if device_repo.get_device(db, payload.device_id) is None:
-        raise HTTPException(status_code=400, detail="장비를 찾을 수 없습니다.")
+    try:
+        check_automation(db, payload)
+    except ControlError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     rule_id = rule_repo.create_rule(
         db,
         house_id=payload.house_id,
@@ -179,23 +187,12 @@ def create_automation(payload: AutomationCreate, db: Database = Depends(db_dep))
         cooldown_sec=payload.cooldown_sec,
         enabled=payload.enabled,
         sort_order=payload.sort_order,
+        conditions=[condition.model_dump() for condition in payload.conditions],
     )
-    for index, condition in enumerate(payload.conditions, start=1):
-        if sensor_repo.get_sensor(db, condition.sensor_id) is None:
-            raise HTTPException(status_code=400, detail=f"센서를 찾을 수 없습니다: {condition.sensor_id}")
-        rule_repo.add_condition(
-            db,
-            rule_id,
-            condition.sensor_id,
-            condition.operator,
-            condition.value_num,
-            condition.value_text,
-            condition.seq or index,
-        )
     return rule_repo.get_rule(db, rule_id) or {"id": rule_id}
 
 
-@router.patch("/automations/{rule_id}/enabled")
+@control_router.patch("/automations/{rule_id}/enabled")
 def set_automation_enabled(
     rule_id: int,
     payload: EnabledRequest,
@@ -207,7 +204,7 @@ def set_automation_enabled(
     return {"id": rule_id, "enabled": payload.enabled}
 
 
-@router.delete("/automations/{rule_id}", status_code=204)
+@control_router.delete("/automations/{rule_id}", status_code=204)
 def delete_automation(rule_id: int, db: Database = Depends(db_dep)) -> None:
     if rule_repo.get_rule(db, rule_id) is None:
         raise HTTPException(status_code=404, detail="자동 제어 규칙을 찾을 수 없습니다.")
@@ -217,21 +214,23 @@ def delete_automation(rule_id: int, db: Database = Depends(db_dep)) -> None:
 # ---------------------------------------------------------------------
 # 일정 제어
 # ---------------------------------------------------------------------
+def _site_timezone(db: Database, site_id: int = 1) -> str | None:
+    site = site_repo.get_site(db, site_id)
+    return site["timezone"] if site else None
+
+
 @router.get("/schedules")
 def schedules(db: Database = Depends(db_dep), site_id: int = 1) -> dict[str, Any]:
-    site = site_repo.get_site(db, site_id)
-    tz_name = site["timezone"] if site else None
+    tz_name = _site_timezone(db, site_id)
     return {"items": [decorate_schedule(row, tz_name) for row in schedule_repo.list_schedules(db, site_id)]}
 
 
-@router.post("/schedules", status_code=201)
+@control_router.post("/schedules", status_code=201)
 def create_schedule(payload: ScheduleCreate, db: Database = Depends(db_dep)) -> dict[str, Any]:
-    if device_repo.get_device(db, payload.device_id) is None:
-        raise HTTPException(status_code=400, detail="장비를 찾을 수 없습니다.")
-    if payload.schedule_type == "weekly" and not payload.days_of_week:
-        raise HTTPException(status_code=400, detail="요일 일정은 days_of_week 가 필요합니다.")
-    if payload.schedule_type == "once" and not payload.run_date:
-        raise HTTPException(status_code=400, detail="1회 일정은 run_date 가 필요합니다.")
+    try:
+        check_schedule(db, payload)
+    except ControlError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     schedule_id = schedule_repo.create_schedule(
         db,
@@ -247,11 +246,10 @@ def create_schedule(payload: ScheduleCreate, db: Database = Depends(db_dep)) -> 
         enabled=payload.enabled,
         sort_order=payload.sort_order,
     )
-    created = schedule_repo.get_schedule(db, schedule_id)
-    return decorate_schedule(created) if created else {"id": schedule_id}
+    return decorate_schedule(schedule_repo.get_schedule(db, schedule_id), _site_timezone(db))
 
 
-@router.patch("/schedules/{schedule_id}/enabled")
+@control_router.patch("/schedules/{schedule_id}/enabled")
 def set_schedule_enabled(
     schedule_id: int,
     payload: EnabledRequest,
@@ -259,11 +257,11 @@ def set_schedule_enabled(
 ) -> dict[str, Any]:
     if schedule_repo.get_schedule(db, schedule_id) is None:
         raise HTTPException(status_code=404, detail="일정 제어를 찾을 수 없습니다.")
-    schedule_repo.set_enabled(db, schedule_id, payload.enabled)
+    schedule_repo.set_enabled(db, schedule_id, payload.enabled, utcnow_iso())
     return {"id": schedule_id, "enabled": payload.enabled}
 
 
-@router.delete("/schedules/{schedule_id}", status_code=204)
+@control_router.delete("/schedules/{schedule_id}", status_code=204)
 def delete_schedule(schedule_id: int, db: Database = Depends(db_dep)) -> None:
     if schedule_repo.get_schedule(db, schedule_id) is None:
         raise HTTPException(status_code=404, detail="일정 제어를 찾을 수 없습니다.")
@@ -286,13 +284,13 @@ def alarms(
     }
 
 
-@router.post("/alarms/{alarm_id}/ack")
+@control_router.post("/alarms/{alarm_id}/ack")
 def acknowledge_alarm(alarm_id: int, db: Database = Depends(db_dep)) -> dict[str, Any]:
     alarm_repo.acknowledge(db, alarm_id, utcnow_iso())
     return {"id": alarm_id, "acknowledged": True}
 
 
-@router.post("/alarms/ack-all")
+@control_router.post("/alarms/ack-all")
 def acknowledge_all(db: Database = Depends(db_dep), site_id: int = 1) -> dict[str, Any]:
     count = alarm_repo.acknowledge_all(db, utcnow_iso(), site_id)
     return {"acknowledged": count}
@@ -313,7 +311,7 @@ def notices(db: Database = Depends(db_dep), site_id: int = 1, limit: int = 10) -
     return {"items": notice_repo.list_notices(db, site_id, limit=limit)}
 
 
-@router.post("/notices", status_code=201)
+@control_router.post("/notices", status_code=201)
 def create_notice(payload: NoticeCreate, db: Database = Depends(db_dep), site_id: int = 1) -> dict[str, Any]:
     notice_id = notice_repo.create_notice(
         db,
@@ -348,7 +346,7 @@ def engine_status(engine: Any = Depends(engine_dep)) -> dict[str, Any]:
     }
 
 
-@router.post("/engine/tick")
+@control_router.post("/engine/tick")
 def engine_tick(engine: Any = Depends(engine_dep)) -> dict[str, Any]:
     if engine is None:
         raise HTTPException(status_code=503, detail="제어 엔진이 비활성 상태입니다.")
@@ -356,8 +354,21 @@ def engine_tick(engine: Any = Depends(engine_dep)) -> dict[str, Any]:
 
 
 @router.post("/auth/login")
-def login(payload: LoginRequest, db: Database = Depends(db_dep)) -> dict[str, Any]:
-    user = site_repo.get_user(db, payload.username)
-    if user is None or not verify_password(payload.password, user["password_hash"]):
-        raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 올바르지 않습니다.")
-    return {"username": user["username"], "display_name": user["display_name"], "role": user["role"]}
+def login(payload: LoginRequest, request: Request, db: Database = Depends(db_dep)) -> dict[str, Any]:
+    return auth.login(db, payload.username, payload.password, auth.client_address(request))
+
+
+@router.post("/auth/logout", status_code=204)
+def logout(
+    credentials: HTTPAuthorizationCredentials | None = Depends(auth.bearer),
+    db: Database = Depends(db_dep),
+) -> None:
+    if credentials is not None:
+        auth.logout(db, credentials.credentials)
+
+
+@router.get("/auth/me")
+def me(user: dict[str, Any] | None = Depends(optional_user)) -> dict[str, Any]:
+    if user is None:
+        raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
+    return {key: user[key] for key in ("username", "display_name", "role")}

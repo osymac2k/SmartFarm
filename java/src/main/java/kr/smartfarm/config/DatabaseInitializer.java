@@ -2,6 +2,7 @@ package kr.smartfarm.config;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.InitializingBean;
@@ -14,6 +15,13 @@ import org.springframework.stereotype.Component;
 public class DatabaseInitializer implements InitializingBean {
 
     private static final Logger log = LoggerFactory.getLogger(DatabaseInitializer.class);
+
+    /** 이미 만들어진 DB 에 나중에 추가된 컬럼. CREATE TABLE IF NOT EXISTS 는 기존 표를 바꾸지 않는다. */
+    public static final List<AddedColumn> ADDED_COLUMNS = List.of(
+            new AddedColumn("automation_rule", "condition_true_at", "TEXT"),
+            new AddedColumn("automation_rule", "condition_handled", "INTEGER NOT NULL DEFAULT 0"),
+            new AddedColumn("automation_rule", "hold_until", "TEXT"),
+            new AddedColumn("schedule_rule", "armed_at", "TEXT"));
 
     private final JdbcTemplate jdbc;
 
@@ -32,6 +40,14 @@ public class DatabaseInitializer implements InitializingBean {
 
     public void initSchema() {
         execute(read("sql/schema.sql"));
+        for (AddedColumn added : ADDED_COLUMNS) {
+            List<String> existing = jdbc.query(
+                    "PRAGMA table_info(%s)".formatted(added.table()), (rs, rowNum) -> rs.getString("name"));
+            if (!existing.contains(added.column())) {
+                jdbc.execute(
+                        "ALTER TABLE %s ADD COLUMN %s %s".formatted(added.table(), added.column(), added.type()));
+            }
+        }
     }
 
     public void loadSeed() {
@@ -72,5 +88,8 @@ public class DatabaseInitializer implements InitializingBean {
         } catch (IOException e) {
             throw new IllegalStateException("SQL 스크립트를 읽을 수 없습니다: " + path, e);
         }
+    }
+
+    public record AddedColumn(String table, String column, String type) {
     }
 }

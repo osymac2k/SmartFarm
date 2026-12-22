@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from typing import Any
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from .api import router
+from .api import control_router, router
+from .auth import demo_password_users
 from .config import WEB_DIR, settings
 from .db import Database, get_db, set_db
 from .services.engine import ControlEngine
@@ -36,17 +39,39 @@ def bootstrap_database(db: Database) -> None:
         db.load_seed()
 
 
+def _validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """다른 오류와 같은 {"detail": "문장"} 형태로 응답한다(앱과 화면이 그대로 표시한다)."""
+    error = exc.errors()[0]
+    field = ".".join(str(part) for part in error["loc"][1:]) or "요청"
+    return JSONResponse(status_code=400, content={"detail": f"{field}: {error['msg'].removeprefix('Value error, ')}"})
+
+
+class _WebFiles(StaticFiles):
+    """브라우저가 저장해 둔 파일을 쓰기 전에 바뀌었는지 묻게 한다. 이전 버전의 화면으로는 제어할 수 없다."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _engine
     db = get_db()
     bootstrap_database(db)
+    for username in demo_password_users(db):
+        log.warning(
+            "%s 계정이 공개된 데모 비밀번호를 쓰고 있습니다. "
+            "다른 기기에서 접속하게 하기 전에 바꾸세요: python -m app.cli set-password --username %s",
+            username, username,
+        )
 
     options = app.state.engine_options
     if options["enabled"]:
         _engine = ControlEngine(db, simulate=options["simulate"])
         if options["autostart"]:
-            _engine.tick()  # 기동 직후 1회 수집하여 화면이 비지 않도록 한다
+            _engine.safe_tick()  # 기동 직후 1회 수집하여 화면이 비지 않도록 한다
             _engine.start()
     try:
         yield
@@ -82,14 +107,16 @@ def create_app(
         "autostart": autostart,
     }
     app.include_router(router)
+    app.include_router(control_router)
+    app.add_exception_handler(RequestValidationError, _validation_error)
 
     static_dir = WEB_DIR / "static"
     if static_dir.exists():
-        app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+        app.mount("/static", _WebFiles(directory=str(static_dir)), name="static")
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
-        return FileResponse(str(WEB_DIR / "index.html"))
+        return FileResponse(str(WEB_DIR / "index.html"), headers={"Cache-Control": "no-cache"})
 
     return app
 
@@ -100,7 +127,7 @@ app = create_app()
 def main() -> None:
     import uvicorn
 
-    uvicorn.run("app.main:app", host=settings.host, port=settings.port, reload=False)
+    uvicorn.run("app.main:app", host=settings.host, port=settings.port, proxy_headers=False)
 
 
 if __name__ == "__main__":

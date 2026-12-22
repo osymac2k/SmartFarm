@@ -4,11 +4,23 @@ spring:
   jackson:
     property-naming-strategy: SNAKE_CASE
     default-property-inclusion: always
+    deserialization:
+      accept-float-as-int: false        # 장비 번호 3.9 를 3 으로 받아들이지 않는다
+      fail-on-trailing-tokens: true     # 뒤에 다른 내용이 붙은 깨진 요청을 앞부분만 보고 실행하지 않는다
   mvc:
     problemdetails:
       enabled: false
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          no-cache: true                # 브라우저가 저장해 둔 이전 버전의 화면으로는 제어할 수 없다
 
 server:
+  # X-Forwarded-For 는 누구나 꾸며 보낼 수 있어 로그인 제한에 쓰지 않는다(Kubernetes 에서는 기본으로 켜진다)
+  forward-headers-strategy: none
+  # 기본은 이 컴퓨터에서만 접속. 다른 기기에서 쓰려면 비밀번호를 바꾼 뒤 0.0.0.0 으로 지정한다.
+  address: ${SMARTFARM_HOST:127.0.0.1}
   port: ${SMARTFARM_PORT:8080}
 
 smartfarm:
@@ -16,10 +28,13 @@ smartfarm:
   site-id: 1
   timezone: ${SMARTFARM_TZ:Asia/Seoul}
   engine-enabled: ${SMARTFARM_ENGINE:true}
+  engine-autostart: true
   tick-seconds: ${SMARTFARM_TICK_SECONDS:10}
   simulator-enabled: ${SMARTFARM_SIMULATOR:true}
   reading-retention-days: ${SMARTFARM_READING_RETENTION_DAYS:30}
-  stale-after-seconds: 300
+  stale-seconds: ${SMARTFARM_STALE_SECONDS:300}
+  manual-hold-minutes: ${SMARTFARM_MANUAL_HOLD_MINUTES:30}
+  session-hours: ${SMARTFARM_SESSION_HOURS:168}
 
 logging:
   level:

@@ -36,6 +36,7 @@ import java.time.ZoneId
 @Composable
 fun AlarmContent(
     data: DashboardDto,
+    acknowledging: Boolean,
     onAcknowledgeAll: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -52,7 +53,10 @@ fun AlarmContent(
                 title = "알람 요약",
                 subtitle = "미확인 ${data.status.unacknowledgedAlarms}건",
                 action = {
-                    TextButton(onClick = onAcknowledgeAll, enabled = data.status.unacknowledgedAlarms > 0) {
+                    TextButton(
+                        onClick = onAcknowledgeAll,
+                        enabled = !acknowledging && data.status.unacknowledgedAlarms > 0,
+                    ) {
                         Text("일괄 확인", style = MaterialTheme.typography.labelMedium)
                     }
                 },

@@ -29,7 +29,7 @@ class AlarmService:
     def run_once(self, site_id: int = 1, now_iso: str | None = None) -> list[dict[str, Any]]:
         now_iso = now_iso or utcnow_iso()
         now = parse_iso(now_iso) or utcnow()
-        latest = sensor_repo.latest_value_map(self.db, site_id)
+        latest = sensor_repo.fresh_value_map(self.db, now, site_id)
         raised: list[dict[str, Any]] = []
 
         for threshold in alarm_repo.list_thresholds(self.db, site_id):
@@ -43,7 +43,7 @@ class AlarmService:
 
             last = alarm_repo.last_alarm_for_threshold(self.db, threshold["id"])
             last_at = parse_iso(last.get("occurred_at")) if last else None
-            if last_at and (now - last_at).total_seconds() < self.cooldown_sec:
+            if last_at and abs((now - last_at).total_seconds()) < self.cooldown_sec:
                 continue
 
             message = threshold.get("message") or format_message(threshold, float(reading["value"]))
@@ -69,7 +69,6 @@ class AlarmService:
             )
         return raised
 
-
     def backfill(self, site_id: int = 1, start_iso: str | None = None) -> int:
         """과거 계측값을 훑어 알람 이력을 만든다(시드/데모용)."""
         start_iso = start_iso or to_iso(utcnow() - timedelta(hours=24))
@@ -82,7 +81,8 @@ class AlarmService:
                 f"""
                 SELECT measured_at, value
                   FROM sensor_reading
-                 WHERE sensor_id = ? AND measured_at >= ? AND value {operator} ?
+                 WHERE sensor_id = ? AND measured_at >= ?
+                   AND {sensor_repo.IS_NUMBER} AND value {operator} ?
                  ORDER BY measured_at
                 """,
                 (threshold["sensor_id"], start_iso, threshold["value_num"]),

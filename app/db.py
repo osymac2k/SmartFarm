@@ -7,11 +7,21 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Sequence
 
 from .config import SQL_DIR, settings
+
+
+# 이미 만들어진 DB 에 나중에 추가된 컬럼. CREATE TABLE IF NOT EXISTS 는 기존 표를 바꾸지 않는다.
+ADDED_COLUMNS = (
+    ("automation_rule", "condition_true_at", "TEXT"),
+    ("automation_rule", "condition_handled", "INTEGER NOT NULL DEFAULT 0"),
+    ("automation_rule", "hold_until", "TEXT"),
+    ("schedule_rule", "armed_at", "TEXT"),
+)
 
 
 class Database:
@@ -20,6 +30,7 @@ class Database:
         if str(self.path) != ":memory:":
             self.path.parent.mkdir(parents=True, exist_ok=True)
         self._memory_conn: sqlite3.Connection | None = None
+        self._active = threading.local()  # 이 스레드에서 진행 중인 트랜잭션
 
     # -- 커넥션 -------------------------------------------------------
     def _new_connection(self) -> sqlite3.Connection:
@@ -33,7 +44,11 @@ class Database:
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
-        """읽기/쓰기 커넥션. 인메모리 DB 는 하나의 커넥션을 재사용한다."""
+        """읽기/쓰기 커넥션. 트랜잭션 안에서는 그 커넥션을, 인메모리 DB 는 항상 하나의 커넥션을 쓴다."""
+        active = getattr(self._active, "conn", None)
+        if active is not None:
+            yield active
+            return
         if str(self.path) == ":memory:":
             if self._memory_conn is None:
                 self._memory_conn = self._new_connection()
@@ -47,14 +62,21 @@ class Database:
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
+        """안에서 부르는 저장 함수들을 한꺼번에 반영한다. 겹쳐 쓰면 바깥 트랜잭션에 합쳐진다."""
+        if getattr(self._active, "conn", None) is not None:
+            yield self._active.conn
+            return
         with self.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            self._active.conn = conn
             try:
                 yield conn
-            except Exception:
+                conn.execute("COMMIT")
+            except BaseException:
                 conn.execute("ROLLBACK")
                 raise
-            conn.execute("COMMIT")
+            finally:
+                self._active.conn = None
 
     # -- 조회 ---------------------------------------------------------
     def query(self, sql: str, params: Sequence[Any] | dict[str, Any] = ()) -> list[dict[str, Any]]:
@@ -90,6 +112,10 @@ class Database:
     # -- 초기화 -------------------------------------------------------
     def init_schema(self) -> None:
         self.execute_script((SQL_DIR / "schema.sql").read_text(encoding="utf-8"))
+        for table, column, column_type in ADDED_COLUMNS:
+            existing = {row["name"] for row in self.query(f"PRAGMA table_info({table})")}
+            if column not in existing:
+                self.execute(f"ALTER TABLE {table} ADD COLUMN {column} {column_type}")
 
     def load_seed(self) -> None:
         self.execute_script((SQL_DIR / "seed.sql").read_text(encoding="utf-8"))

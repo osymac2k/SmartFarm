@@ -31,7 +31,7 @@ public enum ControlAction {
     @JsonCreator
     public static ControlAction of(String code) {
         for (ControlAction action : values()) {
-            if (action.code.equalsIgnoreCase(code)) {
+            if (action.code.equals(code)) {
                 return action;
             }
         }
@@ -46,6 +46,22 @@ public enum ControlAction {
             case ON -> DeviceState.ON;
             case OFF -> DeviceState.OFF;
             case STOP -> kind == ControlKind.OPENCLOSE ? DeviceState.CLOSED : DeviceState.OFF;
+        };
+    }
+
+    /** 장비를 열거나 켜는 동작인지. 닫힘·꺼짐·정지는 false. */
+    public boolean activates(ControlKind kind) {
+        return resolveState(kind).active();
+    }
+
+    /** 지속 시간(duration_min)이 끝났을 때 실행할 반대 동작. 정지는 반대 동작이 없어 null. */
+    public ControlAction opposite() {
+        return switch (this) {
+            case OPEN -> CLOSE;
+            case CLOSE -> OPEN;
+            case ON -> OFF;
+            case OFF -> ON;
+            case STOP -> null;
         };
     }
 

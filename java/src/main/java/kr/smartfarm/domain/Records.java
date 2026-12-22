@@ -17,6 +17,10 @@ public final class Records {
     public record AppUser(long id, String username, String displayName, String passwordHash, String role) {
     }
 
+    /** 로그인한 사용자. */
+    public record SessionUser(String username, String displayName, String role) {
+    }
+
     public record Sensor(
             long id,
             long siteId,
@@ -72,8 +76,13 @@ public final class Records {
             String valueText,
             int seq,
             String sensorName,
+            String sensorCode,
             String unit,
             ValueKind valueKind) {
+    }
+
+    /** 새로 저장할 조건. */
+    public record NewCondition(long sensorId, Operator operator, Double valueNum, String valueText, int seq) {
     }
 
     public record AutomationRule(
@@ -91,12 +100,16 @@ public final class Records {
             String deviceName,
             ControlKind controlKind,
             DeviceState deviceState,
+            String conditionTrueAt,
+            boolean conditionHandled,
+            String holdUntil,
             List<AutomationCondition> conditions) {
 
         public AutomationRule withConditions(List<AutomationCondition> newConditions) {
             return new AutomationRule(
                     id, houseId, deviceId, name, action, logicOp, cooldownSec, enabled, lastFiredAt,
-                    sortOrder, houseName, deviceName, controlKind, deviceState, newConditions);
+                    sortOrder, houseName, deviceName, controlKind, deviceState, conditionTrueAt, conditionHandled,
+                    holdUntil, newConditions);
         }
     }
 
@@ -116,7 +129,26 @@ public final class Records {
             int sortOrder,
             String houseName,
             String deviceName,
-            ControlKind controlKind) {
+            ControlKind controlKind,
+            String armedAt,
+            String createdAt) {
+
+        /** 장비 상태를 유지할 시간(분). 되돌릴 동작이 없는 정지에는 쓰지 않는다(이전 버전은 저장을 막지 않았다). */
+        public Integer runMinutes() {
+            return durationMin == null || durationMin == 0 || action.opposite() == null ? null : durationMin;
+        }
+    }
+
+    /** 지속 시간이 끝났을 때 할 동작의 예약. 일정이 지워졌으면 scheduleId 와 scheduleName 이 null. */
+    public record DeviceTimer(
+            long deviceId,
+            boolean activates,
+            ControlAction action,
+            String dueAt,
+            int durationMin,
+            Long scheduleId,
+            String scheduleName,
+            String deviceName) {
     }
 
     public record ControlLogEntry(

@@ -66,6 +66,9 @@ class AlarmServiceTest extends AbstractIntegrationTest {
         for (int index = 0; index < 6; index++) {
             reading("H1_TEMP1", 30.0, null, TimeUtil.toIso(start.plus(Duration.ofMinutes(30L * index))));
         }
+        jdbc.update(
+                "INSERT INTO sensor_reading (sensor_id, measured_at, value) VALUES (4, ?, 'ERR')",
+                TimeUtil.toIso(start)); // 숫자가 아닌 값은 건너뛴다
 
         int created = alarmService.backfill(null);
         assertThat(created).isEqualTo(6); // 30분 간격 > 쿨다운 60초

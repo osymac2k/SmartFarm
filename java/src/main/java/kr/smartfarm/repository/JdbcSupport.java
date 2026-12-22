@@ -36,6 +36,13 @@ abstract class JdbcSupport {
         return rs.wasNull() ? null : value;
     }
 
+    /** 계측값용. SQLite 는 숫자 열에도 'ERR' 같은 문자열을 저장하므로, 유한한 숫자가 아니면 null(값 없음)로 본다. */
+    protected static Double finiteDouble(ResultSet rs, String column) throws SQLException {
+        return rs.getObject(column) instanceof Number number && Double.isFinite(number.doubleValue())
+                ? number.doubleValue()
+                : null;
+    }
+
     protected static Long nullableLong(ResultSet rs, String column) throws SQLException {
         long value = rs.getLong(column);
         return rs.wasNull() ? null : value;

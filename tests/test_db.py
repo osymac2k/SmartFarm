@@ -54,3 +54,19 @@ def test_password_hashing_roundtrip():
     stored = hash_password("smartfarm")
     assert verify_password("smartfarm", stored)
     assert not verify_password("wrong", stored)
+
+
+def test_older_database_gets_new_columns(tmp_path):
+    """이전 버전에서 만든 DB 로도 그대로 실행된다."""
+    from app.db import ADDED_COLUMNS, Database
+
+    old = Database(tmp_path / "old.db")
+    old.init_schema()
+    old.load_seed()
+    for table, column, _ in ADDED_COLUMNS:
+        old.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
+
+    old.init_schema()
+    for table, column, _ in ADDED_COLUMNS:
+        assert old.query(f"SELECT {column} FROM {table}")
+    assert old.scalar("SELECT COUNT(*) FROM schedule_rule") == 19

@@ -22,33 +22,40 @@ public struct APIError: LocalizedError, Sendable {
     public static let invalidBaseURL = APIError(statusCode: 0, message: "서버 주소가 올바르지 않습니다.")
 }
 
-/// "192.168.0.10:8000" 처럼 입력해도 동작하도록 보정한다.
+/// "192.168.0.10:8000" 처럼 입력해도 동작하도록 보정한다. 서버 주소로 쓸 수 없는 값이면 nil 이다.
 public func normalizedBaseURL(_ text: String) -> URL? {
-    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return nil }
+    var address = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !address.contains("://") { address = "http://" + address }
+    if !address.hasSuffix("/") { address += "/" }
 
-    let withScheme: String
-    if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
-        withScheme = trimmed
-    } else {
-        withScheme = "http://" + trimmed
-    }
-    let normalized = withScheme.hasSuffix("/") ? withScheme : withScheme + "/"
-    return URL(string: normalized)
+    // URL(string:) 은 서버 이름이 없거나 포트가 범위를 벗어난 주소도 받아들이므로 형식을 직접 확인한다.
+    let format = #/(https?://([\w.\-]+|\[[\w:.%]+\])(?::(\d+))?)(?:/[^\s?#/]+)*//#
+    guard let match = address.lowercased().wholeMatch(of: format) else { return nil }
+    // "http//192.168.0.10" 처럼 스킴의 콜론을 빠뜨리면 http 가 서버 이름이 된다.
+    if match.2 == "http" || match.2 == "https" { return nil }
+    if let port = match.3, !(1...65535).contains(Int(port) ?? 0) { return nil }
+    // 토큰을 주소별로 저장하므로 대소문자만 다르게 적은 서버를 같은 서버로 맞춘다. 경로는 입력한 그대로 둔다.
+    return URL(string: String(match.1) + address.dropFirst(match.1.count))
 }
 
 /// 스마트팜 관제 서버 REST 클라이언트.
 ///
-/// 서버 주소는 설정에서 바뀔 수 있으므로 요청할 때마다 `baseURL` 클로저로 읽는다.
+/// 주소와 토큰은 만들 때 함께 정하고 바꾸지 않는다. 서버를 바꾸거나 로그인하면 새로 만들므로
+/// 한 서버의 토큰이 다른 서버로 전송되지 않는다.
 public struct SmartFarmClient: Sendable {
 
+    public let baseURL: URL?
+    public let token: String?
     private let session: URLSession
-    private let baseURL: @Sendable () -> URL?
+    /// 요청 하나에 쓸 수 있는 전체 시간(초).
+    let timeLimit: Double
     private let decoder: JSONDecoder
 
-    public init(baseURL: @escaping @Sendable () -> URL?, session: URLSession = .shared) {
+    public init(baseURL: URL?, token: String? = nil, session: URLSession = .shared, timeLimit: Double = 15) {
         self.baseURL = baseURL
+        self.token = token
         self.session = session
+        self.timeLimit = timeLimit
 
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -61,25 +68,30 @@ public struct SmartFarmClient: Sendable {
         try await get("api/health")
     }
 
-    public func dashboard(username: String?) async throws -> Dashboard {
-        let query = (username?.isEmpty == false) ? [URLQueryItem(name: "username", value: username)] : []
-        return try await get("api/dashboard", query: query)
+    public func dashboard() async throws -> Dashboard {
+        var dashboard: Dashboard = try await get("api/dashboard")
+        dashboard.server = baseURL
+        return dashboard
     }
 
     public func readings(sensorId: Int, range: String) async throws -> Readings {
         try await get("api/sensors/\(sensorId)/readings", query: [URLQueryItem(name: "range", value: range)])
     }
 
-    // MARK: - 제어
+    // MARK: - 로그인
 
-    public func toggleDevice(id: Int, actor: String?) async throws -> ControlResult {
-        let query = (actor?.isEmpty == false) ? [URLQueryItem(name: "actor", value: actor)] : []
-        return try await send("api/devices/\(id)/toggle", method: "POST", query: query)
+    public func login(username: String, password: String) async throws -> LoginResponse {
+        try await send("api/auth/login", method: "POST", body: ["username": username, "password": password])
     }
 
-    public func controlDevice(id: Int, action: String, actor: String?) async throws -> ControlResult {
-        let body: [String: Any] = ["action": action, "actor": actor as Any]
-        return try await send("api/devices/\(id)/control", method: "POST", body: body)
+    public func logout() async throws {
+        _ = try await data(for: request("api/auth/logout", method: "POST"))
+    }
+
+    // MARK: - 제어 (토큰 필요)
+
+    public func controlDevice(id: Int, action: String) async throws -> ControlResult {
+        try await send("api/devices/\(id)/control", method: "POST", body: ["action": action])
     }
 
     public func setAutomationEnabled(id: Int, enabled: Bool) async throws -> EnabledResponse {
@@ -101,26 +113,21 @@ public struct SmartFarmClient: Sendable {
     // MARK: - 공통 처리
 
     private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
-        try await perform(request(path, method: "GET", query: query, body: nil))
+        try await decode(data(for: request(path, method: "GET", query: query)))
     }
 
-    private func send<T: Decodable>(
-        _ path: String,
-        method: String,
-        query: [URLQueryItem] = [],
-        body: [String: Any]? = nil
-    ) async throws -> T {
-        try await perform(request(path, method: method, query: query, body: body))
+    private func send<T: Decodable>(_ path: String, method: String, body: [String: Any]? = nil) async throws -> T {
+        try await decode(data(for: request(path, method: method, body: body)))
     }
 
     private func request(
         _ path: String,
         method: String,
-        query: [URLQueryItem],
-        body: [String: Any]?
+        query: [URLQueryItem] = [],
+        body: [String: Any]? = nil
     ) throws -> URLRequest {
-        guard let base = baseURL(),
-              var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)
+        guard let baseURL,
+              var components = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)
         else {
             throw APIError.invalidBaseURL
         }
@@ -133,26 +140,22 @@ public struct SmartFarmClient: Sendable {
         request.httpMethod = method
         request.timeoutInterval = 10
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-
+        if let token {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         if let body {
-            // nil 값(예: actor 미지정)은 보내지 않는다.
-            let cleaned = body.compactMapValues { value -> Any? in
-                if value is NSNull { return nil }
-                if let optional = value as? String?, optional == nil { return nil }
-                return value
-            }
-            request.httpBody = try JSONSerialization.data(withJSONObject: cleaned)
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         return request
     }
 
-    private func perform<T: Decodable>(_ request: URLRequest) async throws -> T {
+    private func data(for request: URLRequest) async throws -> Data {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
-        } catch let error as URLError where error.code == .cancelled {
+            (data, response) = try await load(request)
+        } catch where error is CancellationError || (error as? URLError)?.code == .cancelled {
             // 화면 전환 등으로 취소된 요청은 통신 장애가 아니다.
             throw CancellationError()
         } catch {
@@ -170,11 +173,28 @@ public struct SmartFarmClient: Sendable {
                 message: detail ?? "요청이 실패했습니다 (HTTP \(http.statusCode))."
             )
         }
+        return data
+    }
 
+    /// `timeoutInterval` 은 응답이 끊긴 시간만 재므로 조금씩 계속 오는 응답은 끝나지 않는다.
+    /// 그동안 장비를 누를 수 없고 갱신도 멈추므로 전체 시간을 따로 제한한다.
+    private func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        try await withThrowingTaskGroup(of: (Data, URLResponse).self) { group in
+            group.addTask { try await session.data(for: request) }
+            group.addTask {
+                try await Task.sleep(for: .seconds(timeLimit))
+                throw URLError(.timedOut)
+            }
+            defer { group.cancelAll() }
+            return try await group.next()!
+        }
+    }
+
+    private func decode<T: Decodable>(_ data: Data) throws -> T {
         do {
             return try decoder.decode(T.self, from: data)
         } catch {
-            throw APIError(statusCode: http.statusCode, message: "응답을 해석하지 못했습니다: \(error.localizedDescription)")
+            throw APIError(statusCode: 0, message: "응답을 해석하지 못했습니다: \(error.localizedDescription)")
         }
     }
 }

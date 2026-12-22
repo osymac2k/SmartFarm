@@ -3,9 +3,12 @@ package kr.smartfarm.core
 import java.time.ZoneId
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kr.smartfarm.core.format.Formats
+import kr.smartfarm.core.net.DEFAULT_BASE_URL
+import kr.smartfarm.core.net.baseUrlError
 import kr.smartfarm.core.net.normalizedBaseUrl
 import org.junit.Test
 
@@ -55,6 +58,27 @@ class FormatsTest {
         assertEquals("http://192.168.0.10:8000/", "192.168.0.10:8000".normalizedBaseUrl())
         assertEquals("http://10.0.2.2:8000/", "http://10.0.2.2:8000/".normalizedBaseUrl())
         assertEquals("https://farm.example.com/", "https://farm.example.com".normalizedBaseUrl())
+    }
+
+    @Test
+    fun `호스트와 포트로 된 서버 주소만 쓸 수 있다`() {
+        listOf("192.168.0.10:8000", "https://farm.example.com/", " http://10.0.2.2:8000 ").forEach {
+            assertNull(it.baseUrlError(), it)
+        }
+        listOf("https://host.example.com/farm-b", "host:8000/farm-b/", "host:8000/?site=2").forEach {
+            assertTrue(it.baseUrlError().orEmpty().contains("경로가 있는 서버 주소"), it)
+        }
+        listOf("http://", "농장 서버", "host:80000").forEach {
+            assertTrue(it.baseUrlError().orEmpty().contains("올바르지 않습니다"), it)
+        }
+    }
+
+    @Test
+    fun `빈 서버 주소를 기본 주소로 바꾸지 않는다`() {
+        listOf("", "  ").forEach {
+            assertEquals("서버 주소를 입력하세요.", it.baseUrlError())
+            assertNotEquals(DEFAULT_BASE_URL, it.normalizedBaseUrl())
+        }
     }
 
     @Test

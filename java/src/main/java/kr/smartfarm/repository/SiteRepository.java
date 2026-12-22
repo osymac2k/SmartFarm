@@ -62,6 +62,15 @@ public class SiteRepository extends JdbcSupport {
                 siteId);
     }
 
+    public Optional<House> findHouse(long houseId) {
+        return jdbc.query("SELECT id, site_id, name, crop, sort_order FROM house WHERE id = ?", HOUSE, houseId).stream()
+                .findFirst();
+    }
+
+    public List<AppUser> findAllUsers() {
+        return jdbc.query("SELECT id, username, display_name, password_hash, role FROM app_user ORDER BY id", USER);
+    }
+
     public Optional<AppUser> findUser(String username) {
         return jdbc.query(
                         "SELECT id, username, display_name, password_hash, role FROM app_user WHERE username = ?",

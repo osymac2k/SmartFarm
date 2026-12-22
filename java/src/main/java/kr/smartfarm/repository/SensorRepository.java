@@ -2,10 +2,13 @@ package kr.smartfarm.repository;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.LinkedHashMap;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import kr.smartfarm.domain.RainState;
 import kr.smartfarm.domain.Records.ReadingPoint;
 import kr.smartfarm.domain.Records.ReadingStats;
 import kr.smartfarm.domain.Records.Sensor;
@@ -13,13 +16,18 @@ import kr.smartfarm.domain.Records.SensorValue;
 import kr.smartfarm.domain.SensorScope;
 import kr.smartfarm.domain.SensorType;
 import kr.smartfarm.domain.ValueKind;
+import kr.smartfarm.util.TimeUtil;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** 센서 및 계측값 SQL. */
 @Repository
 public class SensorRepository extends JdbcSupport {
+
+    /** SQLite 는 숫자 열에도 'ERR' 같은 문자열을 저장하고 평균에서는 0 으로 센다. 유한한 숫자만 골라낸다. */
+    public static final String IS_NUMBER = "value BETWEEN -1e300 AND 1e300";
 
     private static final String SENSOR_SELECT =
             """
@@ -32,8 +40,16 @@ public class SensorRepository extends JdbcSupport {
 
     private static final RowMapper<Sensor> SENSOR = (rs, rowNum) -> mapSensor(rs);
 
-    private static final RowMapper<SensorValue> SENSOR_VALUE = (rs, rowNum) -> new SensorValue(
-            mapSensor(rs), nullableDouble(rs, "value"), rs.getString("state_text"), rs.getString("measured_at"));
+    private static final RowMapper<SensorValue> SENSOR_VALUE = (rs, rowNum) -> {
+        Sensor sensor = mapSensor(rs);
+        Double value = finiteDouble(rs, "value");
+        String stateText = value == null ? null : rs.getString("state_text");
+        // 외부 수집기가 0/1 만 적재해도 감우 조건과 화면이 동작하도록 상태 문자열을 채운다.
+        if (sensor.type() == SensorType.RAIN && value != null && (stateText == null || stateText.isEmpty())) {
+            stateText = RainState.of(value);
+        }
+        return new SensorValue(sensor, value, stateText, rs.getString("measured_at"));
+    };
 
     private static final RowMapper<ReadingPoint> POINT = (rs, rowNum) -> new ReadingPoint(
             rs.getString("measured_at"),
@@ -80,27 +96,47 @@ public class SensorRepository extends JdbcSupport {
                 .findFirst();
     }
 
-    /** 센서별 최신 계측값 (뷰 v_sensor_latest 사용). */
-    public List<SensorValue> findLatestValues(long siteId) {
+    /**
+     * 센서별 최신 계측값.
+     *
+     * <p>제어에 쓸 수 있는 시간 범위 안에서는 마지막에 들어온 값을 쓴다. 시계가 뒤로 바로잡힌 뒤에도
+     * 앞선 시각으로 저장된 이전 값이 새 값을 가리지 않는다. 범위 안에 없으면 그 이전의 최신값을 보여준다.
+     */
+    public List<SensorValue> findLatestValues(long siteId, Instant now, Duration limit) {
+        String oldest = TimeUtil.toIso(now.minus(limit));
+        String newest = TimeUtil.toIso(now.plus(limit));
         return jdbc.query(
                 """
-                SELECT v.sensor_id AS id, v.site_id, v.house_id, v.code, v.name, v.sensor_type, v.scope,
-                       v.unit, v.value_kind, v.sort_order, v.value, v.state_text, v.measured_at,
-                       s.min_value, s.max_value, h.name AS house_name
-                  FROM v_sensor_latest v
-                  JOIN sensor s ON s.id = v.sensor_id
-                  LEFT JOIN house h ON h.id = v.house_id
-                 WHERE v.site_id = ?
-                 ORDER BY v.scope ASC, v.house_id, v.sort_order, v.sensor_id
+                SELECT s.id, s.site_id, s.house_id, s.code, s.name, s.sensor_type, s.scope,
+                       s.unit, s.value_kind, s.min_value, s.max_value, s.sort_order,
+                       r.value, r.state_text, r.measured_at, h.name AS house_name
+                  FROM sensor s
+                  LEFT JOIN sensor_reading r
+                         ON r.id = COALESCE(
+                                (SELECT MAX(r2.id) FROM sensor_reading r2
+                                  WHERE r2.sensor_id = s.id AND r2.measured_at BETWEEN ? AND ?),
+                                (SELECT r2.id FROM sensor_reading r2
+                                  WHERE r2.sensor_id = s.id AND r2.measured_at < ?
+                                  ORDER BY r2.measured_at DESC, r2.id DESC
+                                  LIMIT 1))
+                  LEFT JOIN house h ON h.id = s.house_id
+                 WHERE s.site_id = ? AND s.is_active = 1
+                 ORDER BY s.scope ASC, s.house_id, s.sort_order, s.id
                 """,
                 SENSOR_VALUE,
+                oldest,
+                newest,
+                oldest,
                 siteId);
     }
 
-    public Map<Long, SensorValue> latestValueMap(long siteId) {
-        Map<Long, SensorValue> map = new LinkedHashMap<>();
-        for (SensorValue value : findLatestValues(siteId)) {
-            map.put(value.sensor().id(), value);
+    /** 제어·알람 판단용 최신값. 값이 없거나 오래된 센서는 빠진다. */
+    public Map<Long, SensorValue> freshValueMap(long siteId, Instant now, Duration limit) {
+        Map<Long, SensorValue> map = new HashMap<>();
+        for (SensorValue value : findLatestValues(siteId, now, limit)) {
+            if (value.hasValue() && TimeUtil.isWithin(value.measuredAt(), now, limit)) {
+                map.put(value.sensor().id(), value);
+            }
         }
         return map;
     }
@@ -111,6 +147,8 @@ public class SensorRepository extends JdbcSupport {
                 sensorId, measuredAt, value, stateText);
     }
 
+    /** 한꺼번에 저장한다. 값마다 디스크에 기록하면 과거 데이터를 만들 때 오래 걸린다. */
+    @Transactional
     public int insertReadings(List<Object[]> rows) {
         int[] result = jdbc.batchUpdate(
                 "INSERT INTO sensor_reading (sensor_id, measured_at, value, state_text) VALUES (?, ?, ?, ?)", rows);
@@ -127,10 +165,11 @@ public class SensorRepository extends JdbcSupport {
                        ROUND(MAX(value), 2) AS max_value,
                        COUNT(*) AS samples
                   FROM sensor_reading
-                 WHERE sensor_id = ? AND measured_at >= ?
-                 GROUP BY CAST(strftime('%s', measured_at) / (? * 60) AS INTEGER)
+                 WHERE sensor_id = ? AND measured_at >= ? AND %s
+                 GROUP BY CAST(strftime('%%s', measured_at) / (? * 60) AS INTEGER)
                  ORDER BY measured_at
-                """,
+                """
+                        .formatted(IS_NUMBER),
                 POINT,
                 sensorId,
                 startIso,
@@ -145,8 +184,9 @@ public class SensorRepository extends JdbcSupport {
                        ROUND(MIN(value), 2) AS min_value,
                        ROUND(MAX(value), 2) AS max_value
                   FROM sensor_reading
-                 WHERE sensor_id = ? AND measured_at >= ?
-                """,
+                 WHERE sensor_id = ? AND measured_at >= ? AND %s
+                """
+                        .formatted(IS_NUMBER),
                 (rs, rowNum) -> new ReadingStats(
                         rs.getInt("samples"),
                         nullableDouble(rs, "avg_value"),
@@ -162,10 +202,10 @@ public class SensorRepository extends JdbcSupport {
                 """
                 SELECT measured_at, value, NULL AS min_value, NULL AS max_value, NULL AS samples
                   FROM sensor_reading
-                 WHERE sensor_id = ? AND measured_at >= ? AND value %s ?
+                 WHERE sensor_id = ? AND measured_at >= ? AND %s AND value %s ?
                  ORDER BY measured_at
                 """
-                        .formatted(operatorSymbol),
+                        .formatted(IS_NUMBER, operatorSymbol),
                 POINT,
                 sensorId,
                 startIso,

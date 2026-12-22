@@ -69,7 +69,7 @@ def test_stale_schedule_is_not_caught_up(db):
 
 
 def test_disabled_schedule_is_skipped(db):
-    schedule_repo.set_enabled(db, 1, False)
+    schedule_repo.set_enabled(db, 1, False, "2026-09-06T00:00:00Z")
     engine = ScheduleEngine(db)
     now = _local(2026, 9, 6, 10, 56)
 

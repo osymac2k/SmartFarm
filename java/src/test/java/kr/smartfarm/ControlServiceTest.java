@@ -59,7 +59,7 @@ class ControlServiceTest extends AbstractIntegrationTest {
     @DisplayName("force 면 같은 상태여도 다시 실행한다")
     void forceReissuesAction() {
         control.execute(1, ControlAction.OPEN, ControlSource.MANUAL, null);
-        ControlResult result = control.execute(1, ControlAction.OPEN, ControlSource.MANUAL, null, null, true, null);
+        ControlResult result = control.execute(1, ControlAction.OPEN, ControlSource.MANUAL, null, null, true, null, null);
 
         assertThat(result.changed()).isTrue();
         assertThat(result.result()).isEqualTo("success");

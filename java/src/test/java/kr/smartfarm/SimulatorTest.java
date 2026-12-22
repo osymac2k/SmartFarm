@@ -2,12 +2,12 @@ package kr.smartfarm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Clock;
 import java.util.List;
 import java.util.Random;
 import kr.smartfarm.config.SmartFarmProperties;
 import kr.smartfarm.repository.WeatherRepository;
 import kr.smartfarm.service.SensorSimulator;
+import kr.smartfarm.service.SiteClock;
 import kr.smartfarm.service.WeatherSimulator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,17 +23,17 @@ class SimulatorTest extends AbstractIntegrationTest {
     WeatherRepository weather;
 
     @Autowired
-    Clock clock;
+    SiteClock siteClock;
 
     private SensorSimulator simulator(long seed) {
-        return new SensorSimulator(sensors, properties, clock, new Random(seed));
+        return new SensorSimulator(sensors, properties, siteClock, new Random(seed));
     }
 
     @Test
     @DisplayName("한 틱에 센서 수만큼 계측값을 만든다")
     void tickWritesOneReadingPerSensor() {
         assertThat(simulator(7).tick(null)).isEqualTo(8);
-        assertThat(sensors.findLatestValues(1)).allMatch(value -> value.value() != null);
+        assertThat(latest()).hasSize(8);
     }
 
     @Test
@@ -75,7 +75,7 @@ class SimulatorTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("비가 오면 감우 센서에 상태 문자열이 기록된다")
     void rainReadingHasStateText() {
-        SensorSimulator simulator = new SensorSimulator(sensors, properties, clock, new Random() {
+        SensorSimulator simulator = new SensorSimulator(sensors, properties, siteClock, new Random() {
             @Override
             public double nextDouble() {
                 return 1.0; // 상태 전환 없음
@@ -89,7 +89,7 @@ class SimulatorTest extends AbstractIntegrationTest {
         simulator.setRaining(true);
         simulator.tick(null);
 
-        var rain = sensors.findLatestValues(1).stream()
+        var rain = latest().values().stream()
                 .filter(value -> value.sensor().code().equals("EXT_RAIN"))
                 .findFirst()
                 .orElseThrow();
@@ -109,7 +109,7 @@ class SimulatorTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("강우 시 기상정보가 비로 갱신된다")
     void weatherTickReflectsRain() {
-        new WeatherSimulator(weather, properties, clock, new Random(2)).tick(true);
+        new WeatherSimulator(weather, properties, siteClock, new Random(2)).tick(true);
 
         var current = weather.findCurrent(1).orElseThrow();
         assertThat(current.condition()).isEqualTo("비");

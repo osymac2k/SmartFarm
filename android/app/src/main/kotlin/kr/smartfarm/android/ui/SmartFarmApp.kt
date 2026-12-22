@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -46,8 +47,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kr.smartfarm.android.SmartFarmApplication
+import kr.smartfarm.android.data.ControlKind
+import kr.smartfarm.android.data.ControlTarget
 import kr.smartfarm.android.data.DashboardUiState
 import kr.smartfarm.android.data.ServiceLocator
 import kr.smartfarm.android.ui.alarm.AlarmContent
@@ -63,14 +66,14 @@ import kr.smartfarm.android.ui.control.ControlViewModel
 import kr.smartfarm.android.ui.dashboard.DashboardContent
 import kr.smartfarm.android.ui.dashboard.DashboardViewModel
 import kr.smartfarm.android.ui.settings.SettingsContent
-import kr.smartfarm.android.ui.settings.SettingsViewModel
 import kr.smartfarm.android.ui.theme.Accent
 import kr.smartfarm.android.ui.theme.Amber
 import kr.smartfarm.android.ui.theme.Background
 import kr.smartfarm.android.ui.theme.Red
 import kr.smartfarm.android.ui.theme.TextDim
+import kr.smartfarm.core.Notice
 import kr.smartfarm.core.format.Formats
-import kr.smartfarm.core.model.DashboardDto
+import kr.smartfarm.core.textFor
 
 private enum class Destination(val route: String, val label: String, val icon: ImageVector) {
     DASHBOARD("dashboard", "대시보드", Icons.Rounded.Home),
@@ -97,6 +100,9 @@ fun SmartFarmApp() {
     val snackbarHostState = remember { SnackbarHostState() }
 
     val dashboardState by locator.dashboardStore.state.collectAsStateWithLifecycle()
+    val busy by locator.controlStore.busy.collectAsStateWithLifecycle()
+    val settings by locator.settings.collectAsStateWithLifecycle()
+    ShowNotices(locator.notices, settings?.baseUrl, snackbarHostState)
     val currentEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentEntry?.destination?.route
 
@@ -154,14 +160,14 @@ fun SmartFarmApp() {
         ) {
             composable(Destination.DASHBOARD.route) {
                 val viewModel: DashboardViewModel = viewModel(factory = factory)
-                ShowMessages(viewModel.messages, snackbarHostState)
-                val busyIds by viewModel.busyIds.collectAsStateWithLifecycle()
 
-                DashboardStateHost(dashboardState, contentPadding, onRetry = viewModel::refresh) { data ->
+                DashboardStateHost(dashboardState, contentPadding, onRetry = viewModel::refresh) { shown ->
                     DashboardContent(
-                        data = data,
-                        busyIds = busyIds,
-                        onToggleDevice = viewModel::toggleDevice,
+                        data = shown.data,
+                        isBusy = { kind, id -> ControlTarget(shown.baseUrl, kind, id) in busy },
+                        onControlDevice = { device, action ->
+                            viewModel.controlDevice(shown.baseUrl, device, action)
+                        },
                         contentPadding = contentPadding,
                     )
                 }
@@ -169,20 +175,19 @@ fun SmartFarmApp() {
 
             composable(Destination.CONTROL.route) {
                 val viewModel: ControlViewModel = viewModel(factory = factory)
-                ShowMessages(viewModel.messages, snackbarHostState)
-                val busyIds by viewModel.busyIds.collectAsStateWithLifecycle()
 
-                DashboardStateHost(dashboardState, contentPadding, onRetry = viewModel::refresh) { data ->
+                DashboardStateHost(dashboardState, contentPadding, onRetry = viewModel::refresh) { shown ->
                     ControlContent(
-                        data = data,
-                        busyIds = busyIds,
-                        onControlDevice = viewModel::controlDevice,
-                        onToggleDevice = viewModel::toggleDevice,
+                        data = shown.data,
+                        isBusy = { kind, id -> ControlTarget(shown.baseUrl, kind, id) in busy },
+                        onControlDevice = { device, action ->
+                            viewModel.controlDevice(shown.baseUrl, device, action)
+                        },
                         onAutomationEnabled = { rule, enabled ->
-                            viewModel.setAutomationEnabled(rule.id, rule.name, enabled)
+                            viewModel.setAutomationEnabled(shown.baseUrl, rule, enabled)
                         },
                         onScheduleEnabled = { schedule, enabled ->
-                            viewModel.setScheduleEnabled(schedule.id, schedule.name, enabled)
+                            viewModel.setScheduleEnabled(shown.baseUrl, schedule, enabled)
                         },
                         contentPadding = contentPadding,
                     )
@@ -192,49 +197,55 @@ fun SmartFarmApp() {
             composable(Destination.CHART.route) {
                 val viewModel: ChartViewModel = viewModel(factory = factory)
                 val chartState by viewModel.state.collectAsStateWithLifecycle()
-                val sensors by viewModel.sensorSource.collectAsStateWithLifecycle()
-                LaunchedEffect(sensors) { viewModel.onSensorsLoaded(sensors) }
+                LaunchedEffect(dashboardState) {
+                    (dashboardState as? DashboardUiState.Ready)?.let(viewModel::onDashboard)
+                }
 
-                val timezone = (dashboardState as? DashboardUiState.Ready)?.data?.site?.timezone
-                ChartContent(
-                    state = chartState,
-                    zone = Formats.zoneOf(timezone),
-                    onSelectSensor = viewModel::selectSensor,
-                    onSelectRange = viewModel::selectRange,
-                    contentPadding = contentPadding,
-                )
+                DashboardStateHost(dashboardState, contentPadding, locator.dashboardStore::refresh) { shown ->
+                    ChartContent(
+                        state = chartState,
+                        dashboardError = shown.staleError,
+                        zone = Formats.zoneOf(shown.data.site?.timezone),
+                        onSelectSensor = viewModel::selectSensor,
+                        onSelectRange = viewModel::selectRange,
+                        contentPadding = contentPadding,
+                    )
+                }
             }
 
             composable(Destination.ALARM.route) {
                 val viewModel: AlarmViewModel = viewModel(factory = factory)
-                ShowMessages(viewModel.messages, snackbarHostState)
 
-                DashboardStateHost(dashboardState, contentPadding, onRetry = viewModel::refresh) { data ->
+                DashboardStateHost(dashboardState, contentPadding, onRetry = viewModel::refresh) { shown ->
                     AlarmContent(
-                        data = data,
-                        onAcknowledgeAll = viewModel::acknowledgeAll,
+                        data = shown.data,
+                        acknowledging = ControlTarget(shown.baseUrl, ControlKind.ALARMS) in busy,
+                        onAcknowledgeAll = { viewModel.acknowledgeAll(shown.baseUrl) },
                         contentPadding = contentPadding,
                     )
                 }
             }
 
             composable(Destination.SETTINGS.route) {
-                val viewModel: SettingsViewModel = viewModel(factory = factory)
-                val dashboardViewModel: DashboardViewModel = viewModel(factory = factory)
-                ShowMessages(viewModel.messages, snackbarHostState)
-                ShowMessages(dashboardViewModel.messages, snackbarHostState)
+                val viewModel: DashboardViewModel = viewModel(factory = factory)
+                val store = locator.settingsStore
+                val testing by store.testing.collectAsStateWithLifecycle()
+                val loggingIn by store.loggingIn.collectAsStateWithLifecycle()
 
-                val settings by viewModel.settings.collectAsStateWithLifecycle()
-                val testing by viewModel.testing.collectAsStateWithLifecycle()
-
-                SettingsContent(
-                    settings = settings,
-                    testing = testing,
-                    onSave = viewModel::save,
-                    onTestConnection = viewModel::testConnection,
-                    onRunEngineTick = dashboardViewModel::runEngineTick,
-                    contentPadding = contentPadding,
-                )
+                settings?.let { current ->
+                    SettingsContent(
+                        settings = current,
+                        testing = testing,
+                        loggingIn = loggingIn,
+                        onSave = store::save,
+                        onTestConnection = store::testConnection,
+                        onLogin = store::login,
+                        onLogout = store::logout,
+                        engineRunning = ControlTarget(current.baseUrl, ControlKind.ENGINE) in busy,
+                        onRunEngineTick = { viewModel.runEngineTick(current.baseUrl) },
+                        contentPadding = contentPadding,
+                    )
+                }
             }
         }
     }
@@ -246,10 +257,13 @@ private fun AppBarTitle(state: DashboardUiState) {
     val data = ready?.data
 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column {
+        // 이름이 길어도 상태 배지가 찌그러지지 않게 한다.
+        Column(Modifier.weight(1f, fill = false)) {
             Text(
                 text = data?.site?.name ?: "팜톡 관제",
                 style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = Formats.clock(data?.serverTime, Formats.zoneOf(data?.site?.timezone)),
@@ -258,7 +272,10 @@ private fun AppBarTitle(state: DashboardUiState) {
             )
         }
         val status = data?.status
-        if (status != null) {
+        if (ready?.staleError != null) {
+            // 마지막으로 받은 상태가 정상이었더라도 지금 상태는 알 수 없다.
+            StatusPill(label = "갱신 실패", color = Red)
+        } else if (status != null) {
             StatusPill(
                 label = status.label,
                 color = when (status.state) {
@@ -277,7 +294,7 @@ private fun DashboardStateHost(
     state: DashboardUiState,
     contentPadding: PaddingValues,
     onRetry: () -> Unit,
-    content: @Composable (DashboardDto) -> Unit,
+    content: @Composable (DashboardUiState.Ready) -> Unit,
 ) {
     when (state) {
         is DashboardUiState.Loading -> LoadingState(Modifier.fillMaxSize())
@@ -295,21 +312,26 @@ private fun DashboardStateHost(
             )
         }
 
-        is DashboardUiState.Ready -> Box(Modifier.fillMaxSize()) {
-            content(state.data)
+        is DashboardUiState.Ready -> Column(Modifier.fillMaxSize()) {
             state.staleError?.let { message ->
-                Box(Modifier.fillMaxWidth().padding(contentPadding), contentAlignment = Alignment.TopCenter) {
-                    WarningBanner(message)
-                }
+                WarningBanner(message, Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp))
             }
+            Box(Modifier.weight(1f)) { content(state) }
         }
     }
 }
 
-/** 뷰모델이 보낸 안내 메시지를 스낵바로 띄운다. */
+/** 제어와 설정의 결과를 스낵바로 띄운다. 띄우는 동안 새 결과가 나오거나 서버가 바뀌면 바로 바꾼다. */
 @Composable
-private fun ShowMessages(messages: Flow<String>, snackbarHostState: SnackbarHostState) {
-    LaunchedEffect(messages) {
-        messages.collect { message -> snackbarHostState.showSnackbar(message) }
+private fun ShowNotices(
+    pending: MutableStateFlow<List<Notice>>,
+    currentBaseUrl: String?,
+    snackbarHostState: SnackbarHostState,
+) {
+    val notices = pending.collectAsStateWithLifecycle().value
+    val text = notices.textFor(currentBaseUrl)
+    LaunchedEffect(notices, text) {
+        text?.let { snackbarHostState.showSnackbar(it) }
+        pending.compareAndSet(notices, emptyList())
     }
 }

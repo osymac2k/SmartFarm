@@ -18,7 +18,7 @@ public class ScheduleRepository extends JdbcSupport {
             """
             SELECT s.id, s.house_id, s.device_id, s.name, s.action, s.schedule_type,
                    s.run_time, s.run_date, s.days_of_week, s.duration_min, s.enabled,
-                   s.last_run_at, s.sort_order,
+                   s.last_run_at, s.sort_order, s.armed_at, s.created_at,
                    h.name AS house_name,
                    d.name AS device_name, d.control_kind
               FROM schedule_rule s
@@ -42,7 +42,9 @@ public class ScheduleRepository extends JdbcSupport {
             rs.getInt("sort_order"),
             rs.getString("house_name"),
             rs.getString("device_name"),
-            ControlKind.of(rs.getString("control_kind")));
+            ControlKind.of(rs.getString("control_kind")),
+            rs.getString("armed_at"),
+            rs.getString("created_at"));
 
     public ScheduleRepository(JdbcTemplate jdbc) {
         super(jdbc);
@@ -83,8 +85,17 @@ public class ScheduleRepository extends JdbcSupport {
                 daysOfWeek, durationMin, enabled ? 1 : 0, sortOrder);
     }
 
-    public void setEnabled(long scheduleId, boolean enabled) {
-        jdbc.update("UPDATE schedule_rule SET enabled = ? WHERE id = ?", enabled ? 1 : 0, scheduleId);
+    /** 사용 여부 변경. 새로 켜면 그 이전에 지난 실행 시각은 따라잡지 않는다. */
+    public void setEnabled(long scheduleId, boolean enabled, String nowIso) {
+        int value = enabled ? 1 : 0;
+        jdbc.update(
+                """
+                UPDATE schedule_rule
+                   SET armed_at = CASE WHEN enabled = 0 AND ? = 1 THEN ? ELSE armed_at END,
+                       enabled = ?
+                 WHERE id = ?
+                """,
+                value, nowIso, value, scheduleId);
     }
 
     public void markRun(long scheduleId, String runAt) {

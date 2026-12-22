@@ -110,10 +110,11 @@ public class AlarmRepository extends JdbcSupport {
                 siteId);
     }
 
+    /** 마지막에 기록된 알람의 시각. 시계가 틀렸던 동안의 미래 시각이 계속 최신으로 남지 않게 기록 순서로 찾는다. */
     public Optional<String> findLastOccurrence(long thresholdId) {
         return jdbc
                 .query(
-                        "SELECT occurred_at FROM alarm WHERE threshold_id = ? ORDER BY occurred_at DESC, id DESC LIMIT 1",
+                        "SELECT occurred_at FROM alarm WHERE threshold_id = ? ORDER BY id DESC LIMIT 1",
                         (rs, rowNum) -> rs.getString("occurred_at"),
                         thresholdId)
                 .stream()

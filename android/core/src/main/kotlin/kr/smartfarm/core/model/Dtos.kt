@@ -57,6 +57,7 @@ data class StatusDto(
     val label: String = "-",
     @SerialName("last_reading_at") val lastReadingAt: String? = null,
     @SerialName("server_label") val serverLabel: String = "-",
+    @SerialName("stale_sensors") val staleSensors: List<String> = emptyList(),
     @SerialName("unacknowledged_alarms") val unacknowledgedAlarms: Int = 0,
 )
 
@@ -68,6 +69,7 @@ data class HealthDto(
     val label: String = "-",
     @SerialName("last_reading_at") val lastReadingAt: String? = null,
     @SerialName("server_label") val serverLabel: String = "-",
+    @SerialName("stale_sensors") val staleSensors: List<String> = emptyList(),
     @SerialName("unacknowledged_alarms") val unacknowledgedAlarms: Int = 0,
 )
 
@@ -134,7 +136,22 @@ data class DeviceDto(
     @SerialName("house_name") val houseName: String = "",
     @SerialName("is_quick") val isQuick: Boolean = false,
     @SerialName("updated_at") val updatedAt: String? = null,
-)
+) {
+    /** 결과를 안내할 때 쓰는 이름. 동이 다르면 장비 이름이 같을 수 있다. */
+    val fullName: String get() = "$houseName $name"
+
+    /**
+     * 화면에 보이는 상태의 반대로 바꾸는 동작.
+     *
+     * 서버의 현재 상태를 뒤집는 요청과 달리, 그사이 상태가 바뀌었거나 같은 요청이 두 번 전달돼도 결과가 같다.
+     */
+    val oppositeAction: String
+        get() = if (controlKind == "openclose") {
+            if (active) "close" else "open"
+        } else {
+            if (active) "off" else "on"
+        }
+}
 
 @Serializable
 data class SensorsDto(
@@ -179,7 +196,10 @@ data class AutomationDto(
     @SerialName("action_label") val actionLabel: String = "",
     val enabled: Boolean = false,
     @SerialName("last_fired_at") val lastFiredAt: String? = null,
-)
+) {
+    /** 결과를 안내할 때 쓰는 이름. 규칙 이름은 장비 이름과 같거나 서로 같은 경우가 많다. */
+    val fullName: String get() = "${fullNameOf(houseName, deviceName, name)} 자동 제어($conditionText)"
+}
 
 @Serializable
 data class ScheduleDto(
@@ -194,7 +214,13 @@ data class ScheduleDto(
     @SerialName("action_label") val actionLabel: String = "",
     val enabled: Boolean = false,
     @SerialName("next_run_at") val nextRunAt: String? = null,
-)
+) {
+    /** 결과를 안내할 때 쓰는 이름. 일정 이름은 장비 이름과 같거나 서로 같은 경우가 많다. */
+    val fullName: String get() = "${fullNameOf(houseName, deviceName, name)} 일정 제어($scheduleLabel)"
+}
+
+private fun fullNameOf(houseName: String, deviceName: String, name: String): String =
+    listOf(houseName, deviceName, name).filter { it.isNotEmpty() }.distinct().joinToString(" ")
 
 @Serializable
 data class LogDto(
@@ -284,8 +310,19 @@ data class ControlResultDto(
 @Serializable
 data class ControlRequest(
     val action: String,
-    val actor: String? = null,
     val force: Boolean = false,
+)
+
+@Serializable
+data class LoginRequest(val username: String, val password: String)
+
+@Serializable
+data class LoginDto(
+    val token: String = "",
+    @SerialName("expires_at") val expiresAt: String? = null,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    val role: String? = null,
 )
 
 @Serializable
@@ -327,6 +364,8 @@ data class FiredRuleDto(
     @SerialName("rule_name") val ruleName: String? = null,
     @SerialName("device_name") val deviceName: String? = null,
     @SerialName("action_label") val actionLabel: String? = null,
+    /** 실행하지 못한 이유. 실행했으면 null. */
+    val error: String? = null,
 )
 
 @Serializable
@@ -334,6 +373,8 @@ data class ExecutedScheduleDto(
     @SerialName("schedule_name") val scheduleName: String? = null,
     @SerialName("device_name") val deviceName: String? = null,
     @SerialName("action_label") val actionLabel: String? = null,
+    /** 실행하지 못한 이유. 실행했으면 null. */
+    val error: String? = null,
 )
 
 @Serializable

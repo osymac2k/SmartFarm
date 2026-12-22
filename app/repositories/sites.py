@@ -30,6 +30,10 @@ def list_houses(db: Database, site_id: int = 1) -> list[dict[str, Any]]:
     )
 
 
+def get_house(db: Database, house_id: int) -> dict[str, Any] | None:
+    return db.query_one("SELECT id, site_id, name FROM house WHERE id = ?", (house_id,))
+
+
 def get_user(db: Database, username: str) -> dict[str, Any] | None:
     return db.query_one(
         "SELECT id, username, display_name, password_hash, role FROM app_user WHERE username = ?",

@@ -12,7 +12,7 @@ def test_health(client):
 
 
 def test_dashboard_snapshot_shape(client):
-    body = client.get("/api/dashboard?username=evk0402").json()
+    body = client.get("/api/dashboard").json()
 
     assert body["site"]["name"] == "다온정보기술 사무실"
     assert body["user"]["username"] == "evk0402"
@@ -28,7 +28,7 @@ def test_dashboard_snapshot_shape(client):
 
 
 def test_manual_control_and_log(client, db):
-    response = client.post("/api/devices/1/control", json={"action": "open", "actor": "evk0402"})
+    response = client.post("/api/devices/1/control", json={"action": "open"})
     assert response.status_code == 200
     assert response.json()["next_state_label"] == "열림"
     assert device_repo.get_device(db, 1)["state"] == "open"
@@ -44,8 +44,8 @@ def test_control_rejects_wrong_kind(client):
 
 
 def test_toggle_device(client):
-    first = client.post("/api/devices/4/toggle?actor=tester").json()
-    second = client.post("/api/devices/4/toggle?actor=tester").json()
+    first = client.post("/api/devices/4/toggle").json()
+    second = client.post("/api/devices/4/toggle").json()
     assert (first["next_state"], second["next_state"]) == ("open", "closed")
 
 
@@ -128,3 +128,12 @@ def test_index_page_served(client):
     response = client.get("/")
     assert response.status_code == 200
     assert "팜톡 관제 시스템" in response.text
+
+
+def test_browser_checks_for_a_new_version_of_the_page(client):
+    """업그레이드한 뒤에도 브라우저가 저장해 둔 이전 화면을 쓰면 로그인과 제어를 할 수 없다."""
+    for path in ("/", "/static/js/dashboard.js"):
+        response = client.get(path)
+        assert response.headers["cache-control"] == "no-cache", path
+        again = client.get(path, headers={"If-None-Match": response.headers["etag"]})
+        assert again.headers["cache-control"] == "no-cache", path

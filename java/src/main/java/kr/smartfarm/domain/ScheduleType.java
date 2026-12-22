@@ -29,7 +29,7 @@ public enum ScheduleType {
     @JsonCreator
     public static ScheduleType of(String code) {
         for (ScheduleType type : values()) {
-            if (type.code.equalsIgnoreCase(code)) {
+            if (type.code.equals(code)) {
                 return type;
             }
         }

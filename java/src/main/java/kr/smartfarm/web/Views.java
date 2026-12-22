@@ -11,6 +11,7 @@ import kr.smartfarm.domain.Records.House;
 import kr.smartfarm.domain.Records.Notice;
 import kr.smartfarm.domain.Records.ReadingPoint;
 import kr.smartfarm.domain.Records.ReadingStats;
+import kr.smartfarm.domain.Records.SessionUser;
 import kr.smartfarm.domain.Records.WeatherCurrent;
 import kr.smartfarm.domain.Records.WeatherForecast;
 import kr.smartfarm.domain.ScheduleType;
@@ -87,12 +88,15 @@ public final class Views {
             String runTime,
             String runDate,
             String daysOfWeek,
+            Integer durationMin,
             String scheduleLabel,
             ControlAction action,
             String actionLabel,
             boolean enabled,
             String lastRunAt,
-            String nextRunAt) {
+            String nextRunAt,
+            int sortOrder,
+            ControlKind controlKind) {
     }
 
     public record AlarmView(
@@ -127,7 +131,12 @@ public final class Views {
     }
 
     public record StatusView(
-            String state, String label, String lastReadingAt, String serverLabel, int unacknowledgedAlarms) {
+            String state,
+            String label,
+            String lastReadingAt,
+            List<String> staleSensors,
+            String serverLabel,
+            int unacknowledgedAlarms) {
     }
 
     public record SummaryView(int houses, int sensors, int automations, int schedules, int devices) {
@@ -145,14 +154,14 @@ public final class Views {
     public record SiteView(long id, String code, String name, String timezone, List<House> houses) {
     }
 
-    public record UserView(String username, String displayName) {
+    public record LoginView(String token, String expiresAt, String username, String displayName, String role) {
     }
 
     public record DashboardView(
             String serverTime,
             String localTime,
             SiteView site,
-            UserView user,
+            SessionUser user,
             StatusView status,
             WeatherView weather,
             List<Notice> notices,

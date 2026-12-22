@@ -5,6 +5,7 @@ import SmartFarmKit
 #endif
 
 /// 대시보드 - 기상, 빠른 제어, 센서 현황, 금일/주요 요약, 제어 로그.
+@MainActor
 struct DashboardView: View {
     @Environment(AppModel.self) private var model
 
@@ -12,6 +13,11 @@ struct DashboardView: View {
         DashboardStateView { data in
             ScrollView {
                 VStack(spacing: 12) {
+                    if !data.status.staleSensors.isEmpty {
+                        WarningBanner(
+                            message: "값이 들어오지 않는 센서: " + data.status.staleSensors.joined(separator: ", ")
+                        )
+                    }
                     weatherCard(data)
                     quickControlCard(data)
                     externalSensorCard(data)
@@ -111,8 +117,8 @@ struct DashboardView: View {
             } else {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     ForEach(data.quickControls) { device in
-                        QuickControlTile(device: device, busy: model.isBusy(device.id)) {
-                            model.toggleDevice(device)
+                        QuickControlTile(device: device, busy: model.isBusy(.device(device.id))) {
+                            model.toggleDevice(device, on: data.server)
                         }
                     }
                 }
@@ -172,15 +178,23 @@ struct DashboardView: View {
                 EmptyStateView(text: "오늘 제어 이력 없음")
             } else {
                 ForEach(Array(logs)) { log in
-                    HStack(spacing: 8) {
-                        Text(Formats.hourMinute(log.createdAt, zone: model.timeZone))
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.farmTextFaint)
-                        TagView(text: log.sourceLabel, color: .source(log.source))
-                        Text("\(log.deviceName) · \(log.actionLabel)")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.action(log.action))
-                        Spacer(minLength: 0)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 8) {
+                            Text(Formats.hourMinute(log.createdAt, zone: model.timeZone))
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.farmTextFaint)
+                            TagView(text: log.sourceLabel, color: .source(log.source))
+                            Text("\(log.deviceName) · \(log.actionLabel)")
+                                .font(.system(size: 12))
+                                .foregroundStyle(log.isFailed ? Color.farmTextDim : Color.action(log.action))
+                            if log.isFailed {
+                                TagView(text: "실행 안 됨", color: .farmAmber)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        if log.isFailed, let message = log.message {
+                            Text(message).font(.system(size: 10)).foregroundStyle(Color.farmTextFaint)
+                        }
                     }
                 }
             }
