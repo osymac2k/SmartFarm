@@ -55,7 +55,7 @@ open ios/SmartFarm.xcodeproj
 ```
 
 1. 상단에서 **SmartFarm** 스킴과 시뮬레이터를 고르고 ⌘R 로 실행합니다.
-2. 실제 기기에서 실행하려면 Signing & Capabilities 에서 Team 을 지정합니다.
+2. 실제 기기에서 실행할 때 쓰는 서명 Team 은 프로젝트에 들어 있습니다. 다른 계정이면 Signing & Capabilities 에서 바꿉니다.
    Bundle ID 가 이미 사용 중이라고 나오면 `kr.smartfarm.ios` 를 다른 값으로 바꿉니다.
 
 새 Xcode 프로젝트를 만들어 파일을 옮기지 마세요. 템플릿이 만든 `ContentView.swift` 와
