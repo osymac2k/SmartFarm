@@ -124,7 +124,10 @@
     const labelCount = Math.max(2, Math.min(8, Math.floor(width / 90)));
     for (let i = 0; i <= labelCount; i += 1) {
       const t = tMin + ((tMax - tMin) * i) / labelCount;
-      ctx.fillText(formatTime(new Date(t), this.rangeKey), x(t), padding.top + height + 8);
+      const text = formatTime(new Date(t), this.rangeKey);
+      // 맨 끝 라벨이 캔버스 밖으로 잘리지 않게 안쪽으로 당긴다
+      const half = ctx.measureText(text).width / 2;
+      ctx.fillText(text, Math.max(half, Math.min(cssWidth - half, x(t))), padding.top + height + 8);
     }
   };
 
